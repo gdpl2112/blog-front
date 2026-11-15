@@ -928,8 +928,8 @@ body.fx-immersive #player {
         </ul>
 
         <div class="nav-actions">
-          <button class="nav-icon-btn" @click="toggleTheme" :title="theme === 'dark' ? '切换亮色' : '切换暗色'">
-            <i :class="theme === 'dark' ? 'bi bi-sun' : 'bi bi-moon'"></i>
+          <button class="nav-icon-btn" @click="cycleTheme" :title="themeTitle">
+            <i :class="themeIcon"></i>
           </button>
           <button class="nav-icon-btn" @click="ttplayer" title="显隐歌单">
             <i class="bi bi-music-note-beamed"></i>
@@ -1033,9 +1033,9 @@ body.fx-immersive #player {
 
       <div class="nav-mobile-actions">
         <div class="nav-mobile-toggles">
-          <button class="nav-mobile-toggle-btn" @click="toggleTheme()">
-            <i :class="theme === 'dark' ? 'bi bi-sun' : 'bi bi-moon'"></i>
-            <span>{{ theme === 'dark' ? '亮色' : '暗色' }}</span>
+          <button class="nav-mobile-toggle-btn" @click="cycleTheme()" :title="themeTitle">
+            <i :class="themeIcon"></i>
+            <span>{{ themeLabel }}</span>
           </button>
           <button class="nav-mobile-toggle-btn" @click="ttplayer()">
             <i class="bi bi-music-note-beamed"></i>
@@ -1133,7 +1133,7 @@ import Galaxy from "@/components/Galaxy.vue";
 import Gravity from "@/components/Gravity.vue";
 import Landscape from "@/components/Landscape.vue";
 import InkTide from "@/components/InkTide.vue";
-import {applyTheme, theme, toggleTheme} from "@/utils/theme";
+import {applyTheme, cycleTheme, themeMode} from "@/utils/theme";
 import {globalBackground, globalBackgroundSeed} from "@/utils/background";
 
 const route = useRoute()
@@ -1147,6 +1147,16 @@ let isLoading = ref(true)
 
 // 主题与全站背景分别放在 utils/theme.ts 与 utils/background.ts 里，
 // 背景室需要用同一个状态来切换全站背景、记忆种子。
+
+// 主题按钮：点一下在 亮色 / 暗色 / 跟随系统 之间循环
+const THEME_META = {
+  light: {icon: 'bi bi-sun', label: '亮色', title: '当前亮色，点击切换到暗色'},
+  dark: {icon: 'bi bi-moon-stars', label: '暗色', title: '当前暗色，点击切换到跟随系统'},
+  system: {icon: 'bi bi-circle-half', label: '跟随系统', title: '当前跟随系统，点击切换到亮色'}
+} as const
+const themeIcon = computed(() => THEME_META[themeMode.value].icon)
+const themeLabel = computed(() => THEME_META[themeMode.value].label)
+const themeTitle = computed(() => THEME_META[themeMode.value].title)
 
 // 移动端目录
 const mobileOpen = ref(false)
@@ -1172,7 +1182,7 @@ let ap: APlayer;
 
 onMounted(async () => {
   // 应用初始主题
-  applyTheme(theme.value);
+  applyTheme();
 
   router.beforeEach((to, from, next) => {
     // 只改查询参数（如背景室切换效果）不触发整页加载遮罩
