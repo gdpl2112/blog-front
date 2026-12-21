@@ -925,6 +925,9 @@ body.fx-immersive #player {
           <li class="nav-link-item">
             <RouterLink to="/ai">AI 对话</RouterLink>
           </li>
+          <li class="nav-link-item">
+            <RouterLink to="/draw">AI 画图</RouterLink>
+          </li>
         </ul>
 
         <div class="nav-actions">
@@ -1028,6 +1031,9 @@ body.fx-immersive #player {
         </div>
         <div class="nav-link-item">
           <RouterLink to="/ai" @click="mobileOpen = false">AI 对话</RouterLink>
+        </div>
+        <div class="nav-link-item">
+          <RouterLink to="/draw" @click="mobileOpen = false">AI 画图</RouterLink>
         </div>
       </div>
 

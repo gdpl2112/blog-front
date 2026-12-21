@@ -12,6 +12,7 @@ import update from '@/pages/update.vue'
 import musicroom from '@/pages/musicoom.vue'
 import sponsors from '@/pages/sponsors.vue'
 import ai from '@/pages/ai.vue'
+import draw from '@/pages/draw.vue'
 import authc from '@/pages/authc.vue'
 import effects from '@/pages/effects.vue'
 
@@ -85,6 +86,12 @@ const routes = [{
     component: ai,
     meta: {
         title: '小生AI对话'
+    }
+}, {
+    path: '/draw',
+    component: draw,
+    meta: {
+        title: 'AI 画图'
     }
 }, {
     path: '/v0',
