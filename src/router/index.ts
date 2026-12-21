@@ -22,7 +22,7 @@ import aox from '@/pages/v0/aox.vue'
 import app from '@/pages/v0/app.vue'
 import adminv0 from '@/pages/v0/adminv0.vue'
 import adminv1 from '@/pages/v0/adminv1.vue'
-import adminai from '@/pages/v0/adminai.vue'
+import sysconfig from '@/pages/v0/sysconfig.vue'
 
 // 工作台模块：外壳 + 概览 + 内置工具
 import workbench from '@/pages/v0/workbench/index.vue'
@@ -154,12 +154,16 @@ const routes = [{
         path: 'adminv1',
         component: adminv1
     },{
-        path: 'adminai',
-        component: adminai,
+        path: 'sysconfig',
+        component: sysconfig,
         meta: {
-            title: 'AI配置',
+            title: '系统配置',
             requiresAdmin: true
         }
+    },{
+        // 旧地址兼容：AI 配置已升级为系统配置
+        path: 'adminai',
+        redirect: '/v0/sysconfig'
     },{
         // 旧地址兼容：工具已迁入工作台
         path: 'pnote',

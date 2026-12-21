@@ -59,7 +59,7 @@ export function clearAuthCookies() {
 // 添加请求拦截器
 instance.interceptors.request.use(function (config) {
     // 在发送请求之前做些什么
-    // 保留调用方显式传入的管理端凭证（例如 /adm/ai 使用的 Bearer token）。
+    // 保留调用方显式传入的管理端凭证（例如 /adm/system 使用的 Bearer token）。
     // 普通请求仍沿用登录态 Cookie。
     const headers = config.headers || {}
     const hasHeader = (name: string) => Boolean(headers[name] || headers[name.toLowerCase()])
@@ -85,7 +85,8 @@ instance.interceptors.response.use(function (response) {
     console.log(err.response)
     const requestUrl = String(err.config?.url || '')
     const manualAdminToken = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('admin-token') : ''
-    const isManualAdminRequest = requestUrl.startsWith('/adm/ai') && Boolean(manualAdminToken)
+    const isManualAdminRequest = (requestUrl.startsWith('/adm/system') || requestUrl.startsWith('/adm/ai'))
+        && Boolean(manualAdminToken)
     if (err.response?.status === 401 && !isManualAdminRequest) {
         clearAuthCookies()
         toast("登录过期! 请尝试重新登录.", "warning")

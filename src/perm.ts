@@ -22,7 +22,7 @@ router.beforeEach(async (to, from, next) => {
             toast("管理员登录后访问")
             return next({path: "/login"})
         }
-        // ADMIN_TOKEN 是该接口支持的独立管理员凭证，权限由后端 /adm/ai 校验。
+        // ADMIN_TOKEN 是该接口支持的独立管理员凭证，权限由后端 /adm/system 校验。
         if (!adminToken) {
             try {
                 const roleResult = await service.get("/auth/role") as any

@@ -177,14 +177,14 @@ export const consoleModules: ConsoleModule[] = [
     hint: '仅管理员'
   },
   {
-    id: 'adminai',
+    id: 'sysconfig',
     index: '12',
-    name: 'AI 配置',
-    desc: '对话模型与密钥的后台设置',
-    path: '/v0/adminai',
+    name: '系统配置',
+    desc: '模型、检索、代理、MCP 与音乐上游',
+    path: '/v0/sysconfig',
     group: 'admin',
-    icon: 'bi-cpu',
-    keywords: ['ai', '模型', '密钥', '配置', 'llm'],
+    icon: 'bi-sliders',
+    keywords: ['系统', '配置', 'ai', '模型', '密钥', '向量', '生图', '代理', 'mcp', '音乐', 'llm'],
     adminOnly: true,
     hint: '仅管理员'
   },
