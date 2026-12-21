@@ -77,8 +77,15 @@
 .nav-inner {
   display: flex;
   align-items: center;
-  gap: var(--gap-6);
+  gap: var(--gap-4);
   height: var(--nav-h);
+}
+
+/* 顶栏比正文页宽一些：导航项增多后避免链接换行挤压成竖排 */
+.nav-inner.shell {
+  max-width: 1400px;
+  padding-left: clamp(18px, 3vw, 40px);
+  padding-right: clamp(18px, 3vw, 40px);
 }
 
 /* 品牌：宋体字名 + 等宽域名 */
@@ -118,10 +125,11 @@
 .nav-links {
   display: flex;
   align-items: center;
-  gap: var(--gap-1);
+  gap: 0;
   list-style: none;
   margin: 0 0 0 auto;
   padding: 0;
+  flex-shrink: 0;
 }
 
 .nav-link-item {
@@ -135,12 +143,13 @@
   align-items: center;
   gap: 5px;
   height: var(--nav-h);
-  padding: 0 13px;
+  padding: 0 11px;
   font-size: var(--text-sm);
   font-weight: 400;
   letter-spacing: 0.04em;
   color: var(--ink-2);
   text-decoration: none;
+  white-space: nowrap;
   background: none;
   border: 0;
   cursor: pointer;
@@ -163,8 +172,8 @@
 .nav-link-item > a.router-link-exact-active::after {
   content: '';
   position: absolute;
-  left: 13px;
-  right: 13px;
+  left: 11px;
+  right: 11px;
   bottom: -1px;
   height: 2px;
   background: var(--seal);
@@ -266,7 +275,7 @@
 .nav-actions {
   display: flex;
   align-items: center;
-  gap: var(--gap-2);
+  gap: 6px;
   flex-shrink: 0;
 }
 
@@ -613,6 +622,55 @@ body.fx-immersive #player {
 .nav-mobile-backdrop,
 .nav-mobile-drawer {
   display: none;
+}
+
+/* 中等宽度：收紧顶栏间距与文案宽度，保证链接不换行、不挤进右侧动作区 */
+@media (max-width: 1220px) and (min-width: 901px) {
+  .nav-inner.shell {
+    gap: var(--gap-3);
+  }
+
+  .nav-link-item > a,
+  .nav-dropdown-trigger {
+    padding: 0 8px;
+  }
+
+  .nav-link-item > a.router-link-active::after,
+  .nav-link-item > a.router-link-exact-active::after {
+    left: 8px;
+    right: 8px;
+  }
+
+  .nav-username {
+    max-width: 56px;
+  }
+
+  .nav-divider {
+    margin: 0 2px;
+  }
+}
+
+@media (max-width: 1080px) and (min-width: 901px) {
+  .nav-brand-mark,
+  .nav-username {
+    display: none;
+  }
+
+  .nav-link-item > a,
+  .nav-dropdown-trigger {
+    padding: 0 6px;
+    letter-spacing: 0;
+  }
+
+  .nav-link-item > a.router-link-active::after,
+  .nav-link-item > a.router-link-exact-active::after {
+    left: 6px;
+    right: 6px;
+  }
+
+  .nav-user-badge {
+    padding: 3px;
+  }
 }
 
 @media (max-width: 900px) {
