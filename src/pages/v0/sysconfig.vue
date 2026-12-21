@@ -231,6 +231,87 @@
   margin: 0 0 var(--gap-4);
 }
 
+/* ---- 图片加载模式 ---- */
+.mode-label {
+  font-size: var(--text-xs);
+  letter-spacing: 0.03em;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+
+.mode-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-3);
+  margin-bottom: var(--gap-4);
+}
+
+.mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  text-align: left;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-md);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.mode-option:hover {
+  border-color: var(--ink-3);
+}
+
+.mode-option.is-active {
+  border-color: var(--seal);
+  background: var(--seal-wash);
+  color: var(--ink);
+}
+
+.mode-radio {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  flex-shrink: 0;
+  border: 1px solid var(--ink-3);
+  border-radius: 50%;
+}
+
+.mode-option.is-active .mode-radio {
+  border-color: var(--seal);
+}
+
+.mode-option.is-active .mode-radio::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--seal);
+}
+
+.mode-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mode-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.mode-desc {
+  font-size: var(--text-xs);
+  line-height: 1.7;
+  color: var(--ink-3);
+}
+
 .field-group {
   transition: opacity var(--dur) var(--ease);
 }
@@ -428,9 +509,14 @@
   }
 
   .field-pair,
-  .proxy-address {
+  .proxy-address,
+  .mode-options {
     grid-template-columns: 1fr;
     gap: 0;
+  }
+
+  .mode-options {
+    gap: var(--gap-3);
   }
 
   .switch-row,
@@ -589,6 +675,41 @@
 
       <!-- 生图模型 -->
       <div v-show="activeTab === 'image'" class="pane">
+        <div class="mode-label">图片加载模式</div>
+        <div class="mode-options" role="radiogroup" aria-label="图片加载模式">
+          <button
+            type="button"
+            role="radio"
+            class="mode-option"
+            :class="{ 'is-active': form.imageLoadMode === 'DIRECT' }"
+            :aria-checked="form.imageLoadMode === 'DIRECT'"
+            @click="form.imageLoadMode = 'DIRECT'"
+          >
+            <span class="mode-radio"></span>
+            <span class="mode-copy">
+              <span class="mode-name">直链访问</span>
+              <span class="mode-desc">直接使用上游返回的图片链接，不占用本机存储；上游链接失效后图片将无法查看。</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="mode-option"
+            :class="{ 'is-active': form.imageLoadMode === 'LOCAL' }"
+            :aria-checked="form.imageLoadMode === 'LOCAL'"
+            @click="form.imageLoadMode = 'LOCAL'"
+          >
+            <span class="mode-radio"></span>
+            <span class="mode-copy">
+              <span class="mode-name">本系统存储</span>
+              <span class="mode-desc">生成后下载到本机并返回本系统链接；上游链接失效后仍可查看。</span>
+            </span>
+          </button>
+        </div>
+        <el-form-item v-if="form.imageLoadMode === 'LOCAL'" label="本系统访问前缀" prop="imageLocalBaseUrl">
+          <el-input v-model="form.imageLocalBaseUrl" placeholder="https://kloping.top/" />
+        </el-form-item>
+
         <el-form-item label="Base URL">
           <el-input v-model="form.imageBaseUrl" placeholder="https://image.example.com" />
         </el-form-item>
@@ -600,6 +721,7 @@
         </el-form-item>
         <p class="note">
           base-url 带不带 <code>/v1</code> 均可。配置后 AI 会调用 <code>/v1/images/generations</code> 生图，带参考图时调用 <code>/v1/images/edits</code>；是否走代理在「代理」分栏设置。
+          本系统存储模式会经同一代理下载图片并落盘到 <code>./files/ai-images</code>，链接形如 <code>{前缀}/ai-images/yyyyMMdd/xxx.png</code>。
         </p>
       </div>
 
@@ -737,6 +859,8 @@ interface SystemConfigForm {
   imageBaseUrl: string
   imageApiKey: string
   imageModel: string
+  imageLoadMode: string
+  imageLocalBaseUrl: string
   proxyEnabled: boolean
   proxyHost: string
   proxyPort: number
@@ -790,6 +914,8 @@ const emptyConfig = (): SystemConfigForm => ({
   imageBaseUrl: '',
   imageApiKey: '',
   imageModel: 'gpt-image-2.5',
+  imageLoadMode: 'DIRECT',
+  imageLocalBaseUrl: '',
   proxyEnabled: false,
   proxyHost: '',
   proxyPort: 0,
@@ -861,7 +987,8 @@ const statusText = computed(() => {
       if (!runtime.value.vectorStoreAvailable) return '部署级关闭'
       return form.vectorRetrievalEnabled ? '向量检索' : '全量上下文'
     case 'image':
-      return form.imageBaseUrl && form.imageApiKey && form.imageModel ? '已配置' : '未配置'
+      if (!form.imageBaseUrl || !form.imageApiKey || !form.imageModel) return '未配置'
+      return form.imageLoadMode === 'LOCAL' ? '本系统存储' : '直链访问'
     case 'proxy':
       return form.proxyEnabled ? `已启用 ${form.proxyHost || '—'}:${form.proxyPort || '—'}` : '直连'
     case 'other':
@@ -912,11 +1039,21 @@ function vectorRequired(message: string) {
   }
 }
 
+/** 选择本系统存储时必须填写合法的访问前缀 */
+function localBaseUrlRequired(_rule: any, value: any, callback: (error?: Error) => void) {
+  if (form.imageLoadMode !== 'LOCAL') return callback()
+  const text = value === null || value === undefined ? '' : String(value).trim()
+  if (!text) return callback(new Error('请输入本系统访问前缀'))
+  if (!/^https?:\/\//i.test(text)) return callback(new Error('访问前缀需以 http:// 或 https:// 开头'))
+  callback()
+}
+
 const rules: FormRules = {
   chatBaseUrl: [{required: true, message: '请输入对话 Base URL', trigger: 'blur'}],
   chatModel: [{required: true, message: '请输入对话模型', trigger: 'blur'}],
   chatCompletionsPath: [{required: true, message: '请输入对话路径', trigger: 'blur'}],
   chatTemperature: [{required: true, message: 'Temperature 必须在 0 到 2 之间', trigger: 'change'}],
+  imageLocalBaseUrl: [{validator: localBaseUrlRequired, trigger: 'blur'}],
   embeddingBaseUrl: [{validator: vectorRequired('请输入向量 Base URL'), trigger: 'blur'}],
   embeddingApiKey: [{validator: vectorRequired('请输入向量 API Key'), trigger: 'blur'}],
   embeddingModel: [{validator: vectorRequired('请输入向量模型'), trigger: 'blur'}],
@@ -960,6 +1097,8 @@ function applyView(data: any) {
     if (value === undefined || value === null) continue
     ;(next as any)[key] = value
   }
+  // 兼容历史配置或未知取值：只认 DIRECT / LOCAL，缺省回退直链
+  next.imageLoadMode = String(next.imageLoadMode || 'DIRECT').toUpperCase() === 'LOCAL' ? 'LOCAL' : 'DIRECT'
   Object.assign(form, next)
 
   const info = data?.runtime || {}
