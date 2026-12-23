@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#04100e" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="description" content="一树微光：键入那把钥匙，让灯亮起。" />
+  <title>一树微光</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2304100e'/%3E%3Cpath d='M16 4l2.6 9.4L28 16l-9.4 2.6L16 28l-2.6-9.4L4 16l9.4-2.6z' fill='%23e9b872'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./christmas.css" />
+</head>
+<body data-state="locked">
+  <!-- 场景画布：树、灯串、飘雪与变体特效均由脚本绘制 -->
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- 解锁后的舞台：文案层叠在画布之上，二者互不依赖 -->
+  <main class="stage" id="stage" aria-label="圣诞树与祝福">
+    <div class="meta" aria-hidden="true">
+      <span class="meta__brand">一树微光</span>
+      <span class="meta__dot"></span>
+      <span class="meta__year">二〇二六 · 冬</span>
+    </div>
+    <!-- 右上角 HUD：下雪大小三档 + 背景音乐开关；解锁后由脚本显示 -->
+    <div class="hud" id="hud" hidden>
+      <div class="snowctl" id="snowctl" role="group" aria-label="下雪大小">
+        <span class="snowctl__label" aria-hidden="true">雪</span>
+        <button class="snowctl__opt" type="button" data-snow="1" aria-pressed="false" aria-label="小雪">小</button>
+        <button class="snowctl__opt" type="button" data-snow="2" aria-pressed="true" aria-label="中雪">中</button>
+        <button class="snowctl__opt" type="button" data-snow="3" aria-pressed="false" aria-label="大雪">大</button>
+      </div>
+      <button class="sound" id="sound" type="button" aria-pressed="true" aria-label="关闭背景音乐">
+        <span class="sound__bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="sound__label" aria-hidden="true">音乐</span>
+      </button>
+    </div>
+    <section class="copy" id="copy" aria-live="polite"></section>
+    <!-- 一次性互动提示气泡：开场落定后出现，约 5 秒后自动收起；冷却失败时短暂复用 -->
+    <p class="hint" id="hint" role="status" aria-live="polite"></p>
+    <button class="reset" id="reset" type="button" hidden>换一把钥匙</button>
+  </main>
+
+  <!-- 钥匙页 -->
+  <section class="gate" id="gate" aria-labelledby="gate-title">
+    <div class="gate__inner">
+      <!-- 输入区：校验通过后整体淡出，让位给下方加载态 -->
+      <div class="gate__idle" id="gate-idle">
+        <svg class="gate__key" viewBox="0 0 24 36" aria-hidden="true">
+          <circle cx="12" cy="11" r="6.2"></circle>
+          <path d="M9.4 16.4 7.6 31.2h8.8l-1.8-14.8"></path>
+        </svg>
+        <p class="gate__eyebrow">二〇二六 · 圣诞夜</p>
+        <h1 class="gate__title" id="gate-title">先交出那把钥匙</h1>
+        <p class="gate__hint">一个只有你与这棵树知道的词。敲下它，灯才会亮。</p>
+        <form class="gate__form" id="gate-form" novalidate autocomplete="off">
+          <div class="gate__field" id="gate-field">
+            <label class="sr-only" for="key-input">关键词</label>
+            <input class="gate__input" id="key-input" name="key" type="text" maxlength="24"
+                   placeholder="键入关键词" autocomplete="off" autocapitalize="off"
+                   autocorrect="off" spellcheck="false" aria-describedby="gate-error" />
+            <button class="gate__submit" type="submit">开启</button>
+          </div>
+        </form>
+        <p class="gate__error" id="gate-error" role="alert" aria-live="assertive"></p>
+      </div>
+      <!-- 加载态：钥匙命中后按需拉取 presets/<id>.js，期间显示「正在回看记忆中…」 -->
+      <div class="gate__loading" id="gate-loading" aria-hidden="true">
+        <div class="loader" aria-hidden="true">
+          <span class="loader__ring"></span>
+          <span class="loader__ring loader__ring--inner"></span>
+          <span class="loader__core"></span>
+        </div>
+        <p class="loader__text" role="status" aria-live="polite">
+          正在回看记忆中<span class="loader__dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>
+        </p>
+        <p class="loader__sub">灯正在辨认这把钥匙，请稍候</p>
+      </div>
+    </div>
+    <p class="gate__foot">关键词不会显示在页面上 · 解锁后有轻音乐与落雪，可随时静音</p>
+  </section>
+
+  <!-- 全屏开关：钥匙页阶段固定右上角；解锁后由脚本挂入 HUD 末尾，重来时移回此处。
+       仅在触屏设备且浏览器支持元素全屏时显示；进入全屏后切换为「退出」 -->
+  <button class="fs" id="fs" type="button" aria-pressed="false" aria-label="全屏显示" hidden>
+    <svg class="fs__icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path class="fs__out" d="M6 2H2v4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+      <path class="fs__in" d="M2 6h4V2M14 6h-4V2M14 10h-4v4M2 10h4v4" />
+    </svg>
+    <span class="fs__label" aria-hidden="true"><span class="fs__t-out">全屏</span><span class="fs__t-in">退出</span></span>
+  </button>
+
+  <!-- 手机竖屏拦截层 -->
+  <div class="rotate" id="rotate" role="alertdialog" aria-modal="true" aria-labelledby="rotate-title" aria-hidden="true">
+    <div class="rotate__device" aria-hidden="true"><i></i></div>
+    <h2 class="rotate__title" id="rotate-title">请把手机横过来</h2>
+    <p class="rotate__hint">灯与字只肯横向生长，横屏之后才会亮起。</p>
+  </div>
+
+  <noscript>
+    <div class="noscript">这棵树需要 JavaScript 才能亮起来。</div>
+  </noscript>
+
+  <script src="./christmas.js" defer></script>
+</body>
+</html>
