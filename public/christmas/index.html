@@ -13,6 +13,8 @@
 <body data-state="locked">
   <!-- 场景画布：树、灯串、飘雪与变体特效均由脚本绘制 -->
   <canvas id="scene" aria-hidden="true"></canvas>
+  <!-- WebGL 主画布（Three.js）：支持时优先使用，不支持则回退到上面的 2D 画布 -->
+  <canvas id="gl" aria-hidden="true"></canvas>
   <div class="vignette" aria-hidden="true"></div>
 
   <!-- 解锁后的舞台：文案层叠在画布之上，二者互不依赖 -->
@@ -101,6 +103,8 @@
     <div class="noscript">这棵树需要 JavaScript 才能亮起来。</div>
   </noscript>
 
+  <script src="./vendor/three.min.js" defer></script>
+  <script src="./webgl-scene.js" defer></script>
   <script src="./christmas.js" defer></script>
 </body>
 </html>

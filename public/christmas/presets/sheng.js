@@ -13,18 +13,23 @@
  *
  * 字段说明：
  *   char      落款旁的一字印章，同时是右侧的水印大字
- *   variant   特效基础变体（决定灯串配色、针叶色温、次级粒子与旋转速度）：
- *               frost 澄/静 | ember 烈/焰 | bloom 暖/柔 | verdant 韧/生 | starlight 远/星
- *   accent    强调色（#RRGGBB）：影响约三成灯点、光晕、星芒、印章、水印、按钮描边与加载环
- *   fx        可选：对所选变体的局部覆写，不写则完全沿用变体默认值
+ *   style     树型（不写 = light 传统光点树）：
+ *               light 传统光点圣诞树 | cyber 赛博科技树 | evergreen 实体常青树
+ *               elegant 礼服珍珠风 | cute 粉彩童话风 | crystal 深靛水晶棱面 | lantern 红金灯笼树
+ *   theme     style 的子主题，目前 evergreen 支持：balloon 气球雪花 | snow 积雪松 | gold 缀金星币
+ *   variant   传统光点树的基础变体（决定灯串配色、针叶色温、次级粒子与旋转速度）；造型树只用到旋转/雪量等
+ *   accent    强调色（#RRGGBB）：影响文字光晕、印章、水印、加载环与造型树的主光
+ *   fx        可选：局部覆写，不写则沿用默认值
  *               spin      自动旋转角速度（rad/s）
  *               halo      树后大光晕强度（约 0.14 ~ 0.22）
  *               snowMul   雪量倍率（相对中档）
- *               needleRgb 针叶颜色 'r,g,b'
- *               mix       灯串取色权重 { brass, warm, accent, cool }（四项之和不必为 1）
+ *               needleRgb 针叶颜色 'r,g,b'（仅 light）
+ *               mix       灯串取色权重 { brass, warm, accent, cool }（仅 light）
+ *               slim      树冠宽窄倍率（默认 1）：<1 更纤细，>1 更饱满
+ *               pulse     点击特效参数：{ dur 单次特效时长, cooldown 冷却秒 }（造型树的特效样式已按 style 内置）
  *   kicker    小标（一行）
  *   title[]   主标题（按行给出，每行尽量不超过 6 个字，避免折行）
- *   body[]    正文（2 ~ 4 行，每行 25 ~ 36 字最佳）
+ *   body[]    正文（2 ~ 4 行，每行不超过 34 字最佳）
  *   sign      落款
  * ========================================================================== */
 XmasPresets.define('sheng', {
