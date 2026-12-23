@@ -570,6 +570,117 @@ body.is-finale .finale__title::before {
   letter-spacing: 0.2em;
   color: var(--mist-deep);
 }
+/* 支付宝口令红包：朱红票券式卡片，与极夜暖金体系呼应 */
+.redpacket {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.15vw, 15px);
+  margin-top: clamp(16px, 2.7vh, 27px);
+  padding: clamp(9px, 1.4vh, 13px) clamp(12px, 1.4vw, 18px);
+  border: 1px solid rgba(245, 199, 124, 0.3);
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 150% at 0% 0%, rgba(205, 64, 52, 0.34), transparent 58%),
+    linear-gradient(135deg, rgba(64, 17, 15, 0.8), rgba(22, 12, 12, 0.66));
+  box-shadow:
+    0 0 40px -20px rgba(233, 92, 66, 0.8),
+    inset 0 1px 0 rgba(255, 224, 170, 0.12);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+.redpacket__seal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: clamp(32px, 4vh, 40px);
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: linear-gradient(150deg, #e0584a, #a8241e 62%, #7c1714);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 219, 158, 0.48),
+    0 0 20px -7px rgba(235, 92, 68, 0.85);
+}
+.redpacket__seal svg {
+  width: 64%;
+  height: 64%;
+  display: block;
+}
+.redpacket__body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: clamp(3px, 0.55vh, 5px);
+}
+.redpacket__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+}
+.redpacket__label {
+  font: 600 clamp(11px, 1.45vh, 13px) / 1.4 var(--sans);
+  letter-spacing: 0.18em;
+  color: #ffd9a0;
+}
+.redpacket__when {
+  font: 400 clamp(9.5px, 1.2vh, 11px) / 1.5 var(--sans);
+  letter-spacing: 0.07em;
+  color: rgba(238, 211, 180, 0.65);
+}
+.redpacket__how {
+  margin: 0;
+  font: 400 clamp(10.5px, 1.4vh, 12.5px) / 1.65 var(--sans);
+  letter-spacing: 0.035em;
+  color: rgba(246, 232, 216, 0.82);
+}
+.redpacket__code-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 0;
+}
+.redpacket__code {
+  font: 600 clamp(15px, 2.35vh, 20px) / 1.25 var(--serif);
+  letter-spacing: 0.08em;
+  color: #ffedc9;
+  text-shadow: 0 0 18px rgba(255, 191, 118, 0.35);
+  white-space: nowrap;
+  -webkit-user-select: all;
+  user-select: all;
+  -webkit-touch-callout: default;
+}
+.redpacket__copy {
+  pointer-events: auto;
+  padding: 0.44em 0.95em;
+  border: 1px solid rgba(255, 209, 138, 0.48);
+  border-radius: 999px;
+  background: rgba(233, 184, 114, 0.12);
+  font: 500 clamp(10px, 1.25vh, 11.5px) / 1 var(--sans);
+  letter-spacing: 0.12em;
+  color: #ffe1ad;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease, transform 0.18s var(--ease-out);
+}
+.redpacket__copy:hover { background: rgba(233, 184, 114, 0.22); }
+.redpacket__copy:active { transform: scale(0.96); }
+.redpacket__copy:focus-visible { outline: 2px solid #ffd58f; outline-offset: 2px; }
+.redpacket__copy.is-done {
+  border-color: rgba(143, 224, 180, 0.6);
+  background: rgba(143, 224, 180, 0.16);
+  color: #c9f3dc;
+}
+.redpacket__copy:disabled {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
+}
+/* 未到生效时间略暗；过期后整体褪色、禁用复制（限定在统一页内，避免盖过入场透明度） */
+.redpacket[data-state="pending"] { filter: saturate(0.82); }
+body.is-finale .redpacket[data-state="expired"] { filter: saturate(0.3); opacity: 0.62; }
 /* 整组逐项淡入上浮 */
 .finale > * {
   opacity: 0;
@@ -589,7 +700,8 @@ body.is-finale .finale__eyebrow { transition-delay: 0.1s; }
 body.is-finale .finale__title { transition-delay: 0.26s; }
 body.is-finale .finale__sub { transition-delay: 0.6s; }
 body.is-finale .finale__sign { transition-delay: 0.9s; }
-body.is-finale .finale__credit { transition-delay: 1.15s; }
+body.is-finale .redpacket { transition-delay: 1.05s; }
+body.is-finale .finale__credit { transition-delay: 1.35s; }
 /* 进入统一祝福页后收起个人页的按钮与提示 */
 body.is-finale .reset {
   opacity: 0;
@@ -1257,10 +1369,28 @@ html.is-blocked .rotate { display: flex; }
     letter-spacing: 0.1em;
   }
   .finale__credit {
-    margin-top: 12px;
+    margin-top: 10px;
     font-size: 10px;
     letter-spacing: 0.16em;
   }
+  .redpacket {
+    gap: 9px;
+    margin-top: 10px;
+    padding: 7px 10px;
+    border-radius: 11px;
+  }
+  .redpacket__seal {
+    width: 27px;
+    border-radius: 8px;
+  }
+  .redpacket__body { gap: 2px; }
+  .redpacket__head { gap: 0 8px; }
+  .redpacket__label { font-size: 10.5px; letter-spacing: 0.12em; }
+  .redpacket__when { font-size: 9px; letter-spacing: 0.03em; }
+  .redpacket__how { font-size: 10px; line-height: 1.55; letter-spacing: 0.02em; }
+  .redpacket__code-row { gap: 4px 9px; }
+  .redpacket__code { font-size: 15px; letter-spacing: 0.06em; }
+  .redpacket__copy { padding: 0.42em 0.78em; font-size: 9.5px; letter-spacing: 0.06em; }
 
   /* 作者信息卡（手机横屏，左下角） */
   .author {

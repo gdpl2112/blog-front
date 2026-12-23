@@ -273,6 +273,21 @@
     return '平安夜尚未到来 · 距开启还有 ' + left;
   }
 
+  /* ---------- 支付宝口令红包 ---------- */
+  /**
+   * 统一祝福页里的口令红包配置（北京时间）：
+   *   from 生效起点 2026-12-23 23:59；to 失效时刻 = 生效起 24 小时（2026-12-24 23:59）。
+   *   未到 from 或超过 to 时只调整文案与可复制状态，不改变页面其它效果。
+   */
+  const RED_PACKET = {
+    code: '10986圣诞快乐',
+    from: Date.UTC(2026, 11, 23, 15, 59, 0),   // UTC 15:59 == 北京时间 23:59
+    to: Date.UTC(2026, 11, 24, 15, 59, 0),
+    pendingText: '12 月 23 日 23:59 起生效 · 24 小时内有效',
+    activeText: '已生效 · 12 月 24 日 23:59 前有效',
+    expiredText: '口令红包已结束 · 感谢这份心意'
+  };
+
   /* ==========================================================================
    * 4. Gate · 钥匙页
    * ======================================================================== */
@@ -5016,6 +5031,10 @@
     author: document.getElementById('author'),
     authorBtn: document.getElementById('bless-btn'),
     finale: document.getElementById('finale'),
+    redpacket: document.getElementById('redpacket'),
+    redpacketBtn: document.getElementById('redpacket-copy'),
+    redpacketWhen: document.getElementById('redpacket-when'),
+    copyTimer: 0,
     authorDelay: 5000,         // 首次互动后延迟多久显示作者信息与「收到祝福」
     authorTimer: 0,
     interacted: false,
@@ -5049,6 +5068,11 @@
       if (this.authorBtn) {
         this.authorBtn.addEventListener('click', () => this.enterFinale());
       }
+      // 口令红包：复制口令按钮（卡片本体带 data-no-drag，按下不会触发拖树）
+      if (this.redpacketBtn) {
+        this.redpacketBtn.addEventListener('click', () => this.copyRedPacket());
+      }
+      this.syncRedPacket();
 
       // 右上角雪量三档：事件委托到 #snowctl，同步 aria-pressed 与场景档位
       this.snowBtns = this.snowCtl
@@ -5388,6 +5412,78 @@
       if (this.finale) this.finale.setAttribute('aria-hidden', 'true');
       const copyEl = document.getElementById('copy');
       if (copyEl) copyEl.removeAttribute('aria-hidden');
+      // 复位口令红包的复制反馈（状态本身在进入统一页时刷新）
+      window.clearTimeout(this.copyTimer);
+      this.copyTimer = 0;
+      if (this.redpacketBtn) {
+        this.redpacketBtn.textContent = '复制口令';
+        this.redpacketBtn.classList.remove('is-done');
+      }
+    },
+
+    /**
+     * 同步口令红包的时段状态：pending（未到生效）/ active（24 小时有效期内）/ expired（已结束）。
+     * 失效后禁用复制按钮并给出结束文案；其它页面效果不受影响。
+     */
+    syncRedPacket() {
+      const now = Date.now();
+      const state = now < RED_PACKET.from ? 'pending' : (now <= RED_PACKET.to ? 'active' : 'expired');
+      if (this.redpacket) this.redpacket.dataset.state = state;
+      if (this.redpacketWhen) {
+        this.redpacketWhen.textContent = state === 'pending'
+          ? RED_PACKET.pendingText
+          : (state === 'active' ? RED_PACKET.activeText : RED_PACKET.expiredText);
+      }
+      if (this.redpacketBtn) {
+        this.redpacketBtn.disabled = state === 'expired';
+        this.redpacketBtn.textContent = '复制口令';
+        this.redpacketBtn.classList.remove('is-done');
+      }
+    },
+
+    /**
+     * 复制红包口令：优先使用 Clipboard API，局域网 HTTP 等非安全上下文回退到临时 textarea。
+     * 成功 / 失败都在按钮上给出短暂反馈，1.8 秒后恢复原文案。
+     */
+    copyRedPacket() {
+      const btn = this.redpacketBtn;
+      if (!btn || btn.disabled) return;
+      if (this.redpacket && this.redpacket.dataset.state === 'expired') return;
+      const code = RED_PACKET.code;
+      const feedback = (ok) => {
+        if (!this.redpacketBtn) return;
+        window.clearTimeout(this.copyTimer);
+        this.redpacketBtn.textContent = ok ? '已复制' : '请长按口令复制';
+        this.redpacketBtn.classList.toggle('is-done', ok);
+        this.copyTimer = window.setTimeout(() => {
+          this.copyTimer = 0;
+          if (this.redpacketBtn) {
+            this.redpacketBtn.textContent = '复制口令';
+            this.redpacketBtn.classList.remove('is-done');
+          }
+        }, 1800);
+      };
+      const fallback = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = code;
+          ta.setAttribute('readonly', '');
+          ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, code.length);
+          const ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          feedback(!!ok);
+        } catch (err) {
+          feedback(false);
+        }
+      };
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(code).then(() => feedback(true)).catch(fallback);
+      } else {
+        fallback();
+      }
     },
 
     /** 首次有效互动：开始 5 秒计时，时间到后显示左下角作者信息与「收到祝福」按钮 */
@@ -5428,6 +5524,7 @@
       const copyEl = document.getElementById('copy');
       if (copyEl) copyEl.setAttribute('aria-hidden', 'true');
       if (this.finale) this.finale.setAttribute('aria-hidden', 'false');
+      this.syncRedPacket();
       document.title = '祝圣诞节快乐 · 一树微光';
     },
 
