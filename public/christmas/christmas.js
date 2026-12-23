@@ -229,6 +229,51 @@
   })();
 
   /* ==========================================================================
+   * 时间锁 · 平安夜 / 圣诞节（北京时间）
+   * 仅在 12 月 24 日与 12 月 25 日两天开放。开放前仍会校验关键词的命中与否，
+   * 但不会加载预设、不会请求任何预设文件：关键词错误照常提示「关键字错误」，
+   * 关键词正确则提示日期未到。钥匙页显示倒计时提示，跨过 24 日零点后无需刷新即可解锁。
+   * ======================================================================== */
+  const XMAS_WINDOW = { month: 12, fromDay: 24, toDay: 25 };
+
+  /**
+   * 计算某一时刻是否处于开放窗口（按 UTC+8 北京时间换算）。
+   * @param {number} ms 毫秒时间戳
+   * @returns {{open: boolean, target: number}} open 为是否开放；target 为下一次开启的毫秒时间戳（已开放时为 0）
+   */
+  function xmasWindowAt(ms) {
+    const bj = new Date(ms + 8 * 3600 * 1000);
+    const year = bj.getUTCFullYear();
+    const month = bj.getUTCMonth() + 1;
+    const day = bj.getUTCDate();
+    const open = month === XMAS_WINDOW.month && day >= XMAS_WINDOW.fromDay && day <= XMAS_WINDOW.toDay;
+    let target = 0;
+    if (!open) {
+      let ty = year;
+      if (month === XMAS_WINDOW.month && day > XMAS_WINDOW.toDay) ty = year + 1;
+      // 北京时间 12-24 00:00 == UTC 12-23 16:00
+      target = Date.UTC(ty, 11, 23, 16, 0, 0);
+      if (target <= ms) target = Date.UTC(ty + 1, 11, 23, 16, 0, 0);
+    }
+    return { open: open, target: target };
+  }
+
+  /** 未到时间时的倒计时文案（如「平安夜尚未到来 · 距开启还有 8 小时 53 分钟」） */
+  function xmasLockText() {
+    const info = xmasWindowAt(Date.now());
+    if (info.open) return '';
+    const totalMin = Math.max(1, Math.ceil((info.target - Date.now()) / 60000));
+    const days = Math.floor(totalMin / 1440);
+    const hours = Math.floor((totalMin % 1440) / 60);
+    const mins = totalMin % 60;
+    let left;
+    if (days > 0) left = days + ' 天 ' + hours + ' 小时';
+    else if (hours > 0) left = hours + ' 小时' + (mins > 0 ? ' ' + mins + ' 分钟' : '');
+    else left = mins + ' 分钟';
+    return '平安夜尚未到来 · 距开启还有 ' + left;
+  }
+
+  /* ==========================================================================
    * 4. Gate · 钥匙页
    * ======================================================================== */
   const Gate = {
@@ -238,14 +283,19 @@
     input: document.getElementById('key-input'),
     error: document.getElementById('gate-error'),
     loadingEl: document.getElementById('gate-loading'),
+    lockEl: document.getElementById('gate-when'),
     ready: false,
     composing: false,
     loading: false,        // 正在「回看记忆」（异步加载预设）时为真，期间拒绝重复提交
     shakeTimer: 0,
+    winTimer: 0,
 
     init() {
       if (this.ready) return;
       this.ready = true;
+      // 时间锁提示：每分钟刷新倒计时；跨过开放时间后自动收起提示
+      this.syncWindow();
+      this.winTimer = window.setInterval(() => this.syncWindow(), 30000);
       // 中文输入法组字期间不提交，避免候选词上屏时误触发
       this.input.addEventListener('compositionstart', () => { this.composing = true; });
       this.input.addEventListener('compositionend', () => { this.composing = false; });
@@ -266,8 +316,11 @@
     },
 
     /**
-     * 校验输入：空值给出引导，未命中指纹给出统一错误；
-     * 命中后不再同步解锁，而是交给 App 进入「正在回看记忆中…」并异步加载对应预设文件。
+     * 校验输入（先判断关键词正确与否，再判断时间锁）：
+     *   1) 空值给出引导；
+     *   2) 未命中指纹提示「关键字错误 · 未发现对应记忆」——即使未到平安夜也会如实报错；
+     *   3) 命中指纹但未到开放窗口，提示关键词正确、日期未到，且不发起任何预设请求；
+     *   4) 命中且已开放，交给 App 进入「正在回看记忆中…」并异步加载对应预设文件。
      */
     submit() {
       if (this.loading) return;
@@ -282,8 +335,34 @@
         this.fail('关键字错误 · 未发现对应记忆');
         return;
       }
+      // 关键词已命中，再看时间锁：未到平安夜 / 圣诞节只提示日期，不加载预设
+      if (!this.syncWindow()) {
+        this.fail('钥匙正确 · 还未到平安夜，12 月 24 日 00:00 后再来开启');
+        return;
+      }
       this.clearError();
       App.beginUnlock(id, hash);
+    },
+
+    /**
+     * 同步时间锁状态：未到开放窗口时在钥匙页显示倒计时徽标并给 .gate 加 is-waiting；
+     * 开放后隐藏徽标，并清掉此前「平安夜尚未到来」之类的日期错误提示。
+     * @returns {boolean} 当前是否已到开放窗口
+     */
+    syncWindow() {
+      const open = xmasWindowAt(Date.now()).open;
+      this.el.classList.toggle('is-waiting', !open);
+      if (this.lockEl) {
+        if (open) {
+          this.lockEl.hidden = true;
+          this.lockEl.textContent = '';
+        } else {
+          this.lockEl.hidden = false;
+          this.lockEl.textContent = xmasLockText();
+        }
+      }
+      if (open && this.error && this.error.textContent.indexOf('平安夜') >= 0) this.clearError();
+      return open;
     },
 
     /**
@@ -354,6 +433,7 @@
       void this.el.offsetWidth;
       this.el.classList.remove('is-leaving');
       this.clearError();
+      this.syncWindow();
       this.focusInput();
     },
 
@@ -4933,6 +5013,13 @@
     hintHideTimer: 0,
     guideMs: 5200,             // 一次性引导气泡停留时长（毫秒）
     settleTimer: 0,
+    author: document.getElementById('author'),
+    authorBtn: document.getElementById('bless-btn'),
+    finale: document.getElementById('finale'),
+    authorDelay: 5000,         // 首次互动后延迟多久显示作者信息与「收到祝福」
+    authorTimer: 0,
+    interacted: false,
+    finaleOn: false,
     drag: { id: null, x: 0, y: 0, startX: 0, startY: 0, startT: 0, lastT: 0, moved: 0, vel: 0 },
 
     /** 登记一次可整体撤销的延时任务 */
@@ -4958,6 +5045,10 @@
       this.applyBlock(true);
 
       this.resetBtn.addEventListener('click', () => this.reset());
+      // 「收到祝福」：切换到统一祝福页（树、雪、音乐继续运行）
+      if (this.authorBtn) {
+        this.authorBtn.addEventListener('click', () => this.enterFinale());
+      }
 
       // 右上角雪量三档：事件委托到 #snowctl，同步 aria-pressed 与场景档位
       this.snowBtns = this.snowCtl
@@ -5192,6 +5283,12 @@
      */
     beginUnlock(id, hash) {
       if (this.phase !== 'locked' || this.gateLoading) return;
+      // 时间锁兜底：即使被脚本直接调用，未到平安夜 / 圣诞节也不加载任何预设
+      if (!xmasWindowAt(Date.now()).open) {
+        Gate.syncWindow();
+        Gate.fail('钥匙正确 · 还未到平安夜，12 月 24 日 00:00 后再来开启');
+        return;
+      }
       this.gateLoading = true;
       Gate.setLoading(true);
       const started = performance.now();
@@ -5225,6 +5322,7 @@
       delete document.body.dataset.ready;
       this.cancelDrag();
       this.prepareHint();
+      this.clearFinaleUi();
 
       document.documentElement.style.setProperty('--accent', preset.accent || '#e9b872');
       document.body.dataset.state = 'revealing';
@@ -5273,6 +5371,66 @@
       this.showGuide();
     },
 
+    /* ---------- 作者信息卡与统一祝福页 ---------- */
+
+    /** 清空作者卡与统一页状态（解锁 / 重来时调用） */
+    clearFinaleUi() {
+      window.clearTimeout(this.authorTimer);
+      this.authorTimer = 0;
+      this.interacted = false;
+      this.finaleOn = false;
+      document.body.classList.remove('is-finale');
+      delete document.body.dataset.finale;
+      if (this.author) {
+        this.author.classList.remove('is-show');
+        this.author.setAttribute('aria-hidden', 'true');
+      }
+      if (this.finale) this.finale.setAttribute('aria-hidden', 'true');
+      const copyEl = document.getElementById('copy');
+      if (copyEl) copyEl.removeAttribute('aria-hidden');
+    },
+
+    /** 首次有效互动：开始 5 秒计时，时间到后显示左下角作者信息与「收到祝福」按钮 */
+    noteInteraction() {
+      if (this.interacted || this.finaleOn) return;
+      this.interacted = true;
+      window.clearTimeout(this.authorTimer);
+      this.authorTimer = window.setTimeout(() => {
+        this.authorTimer = 0;
+        if (this.phase === 'open' && this.ready && !this.finaleOn) this.showAuthor();
+      }, this.authorDelay);
+    },
+
+    showAuthor() {
+      if (!this.author) return;
+      this.author.classList.add('is-show');
+      this.author.setAttribute('aria-hidden', 'false');
+    },
+
+    hideAuthor() {
+      if (!this.author) return;
+      this.author.classList.remove('is-show');
+      this.author.setAttribute('aria-hidden', 'true');
+    },
+
+    /**
+     * 进入统一祝福页：个人文案淡出、「祝圣诞节快乐！」淡入；
+     * 不停止场景、不停止飘雪与背景音乐，树仍可拖动与点击。
+     */
+    enterFinale() {
+      if (this.phase !== 'open' || this.finaleOn) return;
+      this.finaleOn = true;
+      window.clearTimeout(this.authorTimer);
+      this.authorTimer = 0;
+      this.hideAuthor();
+      document.body.classList.add('is-finale');
+      document.body.dataset.finale = '1';
+      const copyEl = document.getElementById('copy');
+      if (copyEl) copyEl.setAttribute('aria-hidden', 'true');
+      if (this.finale) this.finale.setAttribute('aria-hidden', 'false');
+      document.title = '祝圣诞节快乐 · 一树微光';
+    },
+
     /* ---------- 3D 互动：拖拽旋转、松手惯性、点击点亮 ---------- */
 
     canInteract() {
@@ -5296,6 +5454,7 @@
       try { document.documentElement.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件或不支持时忽略 */ }
       Scene.setDragging(true);
       document.documentElement.classList.add('is-dragging');
+      this.noteInteraction();
     },
 
     onPointerMove(e) {
@@ -5421,6 +5580,7 @@
       delete document.body.dataset.ready;
       this.cancelDrag();
       this.prepareHint();
+      this.clearFinaleUi();
 
       // 回到钥匙页前先退出全屏：HUD 会随之隐藏，避免全屏状态下找不到退出入口
       this.exitFullscreenIfAny();

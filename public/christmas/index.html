@@ -38,6 +38,19 @@
       </button>
     </div>
     <section class="copy" id="copy" aria-live="polite"></section>
+    <!-- 统一祝福页：点击「收到祝福」后淡入，树、雪与音乐继续运行 -->
+    <section class="finale" id="finale" aria-hidden="true" aria-live="polite">
+      <p class="finale__eyebrow">Merry Christmas · 二〇二六</p>
+      <h2 class="finale__title">祝圣诞节快乐！</h2>
+      <p class="finale__sub">愿这一树的微光，穿过冬夜，落在你身上。</p>
+      <p class="finale__sign">—— 一树微光 · 致每一个被祝福的人</p>
+      <p class="finale__credit">Created by github@kloping</p>
+    </section>
+    <!-- 作者信息卡：首次互动 5 秒后出现在左下角；按钮进入统一祝福页 -->
+    <aside class="author" id="author" aria-hidden="true">
+      <span class="author__line">Created by <a class="author__link" href="https://github.com/kloping" target="_blank" rel="noopener noreferrer">github@kloping</a></span>
+      <button class="author__btn" id="bless-btn" type="button">收到祝福</button>
+    </aside>
     <!-- 一次性互动提示气泡：开场落定后出现，约 5 秒后自动收起；冷却失败时短暂复用 -->
     <p class="hint" id="hint" role="status" aria-live="polite"></p>
     <button class="reset" id="reset" type="button" hidden>换一把钥匙</button>
@@ -55,6 +68,8 @@
         <p class="gate__eyebrow">二〇二六 · 圣诞夜</p>
         <h1 class="gate__title" id="gate-title">先交出那把钥匙</h1>
         <p class="gate__hint">一个只有你与这棵树知道的词。敲下它，灯才会亮。</p>
+        <!-- 时间锁提示：平安夜 / 圣诞节（北京时间 12 月 24 日 00:00 起）之外显示倒计时 -->
+        <p class="gate__when" id="gate-when" role="status" hidden></p>
         <form class="gate__form" id="gate-form" novalidate autocomplete="off">
           <div class="gate__field" id="gate-field">
             <label class="sr-only" for="key-input">关键词</label>

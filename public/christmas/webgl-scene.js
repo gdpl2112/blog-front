@@ -810,15 +810,15 @@
    * 地面积雪（3D 雪堆，随积雪进度增厚，封顶）
    * ======================================================================== */
   function buildSnowPile() {
-    // 不规则雪丘：顶半球 + 顶点扰动，避免看起来像一块白色圆盘
-    const geo = new T.SphereGeometry(1, 44, 22, 0, TAU, 0, Math.PI * 0.5);
+    // 不规则雪丘：顶半球 + 顶点扰动，避免看起来像一块白色圆盘；分段加密、扰动收小，俯视时轮廓更圆润
+    const geo = new T.SphereGeometry(1, 64, 32, 0, TAU, 0, Math.PI * 0.5);
     const p = geo.attributes.position;
     const rng = mulberry32(0x5A0B1E);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const ang = Math.atan2(z, x);
-      const wob = 1 + 0.085 * Math.sin(ang * 3 + 0.7) + 0.055 * Math.sin(ang * 7 + 1.9);
-      const hgt = 0.88 + 0.12 * Math.sin(ang * 2 + 0.4) + 0.07 * Math.sin(ang * 5 + 2.3);
+      const wob = 1 + 0.05 * Math.sin(ang * 3 + 0.7) + 0.03 * Math.sin(ang * 7 + 1.9);
+      const hgt = 0.93 + 0.07 * Math.sin(ang * 2 + 0.4) + 0.04 * Math.sin(ang * 5 + 2.3);
       p.setXYZ(i, x * wob, y * hgt, z * wob);
     }
     geo.computeVertexNormals();
@@ -1036,7 +1036,8 @@
 
   function updateCameraPose() {
     if (!camera) return;
-    const elev = clamp(S.pitch + 0.03, 0.06, 0.34);
+    // 允许从树底仰视（负仰角）到高空俯视（大仰角），最低/最高处留一点余量避免相机与地面/中轴重合
+    const elev = clamp(S.pitch + 0.03, -0.52, 1.18);
     const ty = S.camTargetY;
     camera.position.set(0, ty + Math.sin(elev) * S.camDist, Math.cos(elev) * S.camDist);
     camera.lookAt(0, ty - 0.015, 0);
@@ -1221,7 +1222,8 @@
   function dragRotate(dx, dy) {
     if (failed || S.mode !== 'show') return;
     S.userSpin += dx * 0.0062;
-    S.pitch = clamp(S.pitch + dy * 0.0011, 0.05, 0.3);
+    // 垂直拖动：向下拖升高视角（俯视树顶），向上拖降低视角（从树底仰望）
+    S.pitch = clamp(S.pitch + dy * 0.0036, -0.55, 1.15);
   }
   function setDragging(flag) { S.dragging = !!flag; }
   function fling(vel) {
@@ -1636,7 +1638,7 @@
     const scale0 = cfg.scale == null ? 0.155 : cfg.scale;
     const starMat = new T.MeshStandardMaterial({
       color: starColor, metalness: 0.72, roughness: 0.24,
-      emissive: cfg.emissive == null ? starColor : cfg.emissive, emissiveIntensity: 0.42, envMapIntensity: 1.45
+      emissive: cfg.emissive == null ? starColor : cfg.emissive, emissiveIntensity: 0.3, envMapIntensity: 1.45
     });
     const star = new T.Group();
     star.position.set(0, y, 0);
@@ -1673,14 +1675,15 @@
     const pulseK = pulse ? Math.exp(-pulse.age * 4.4) : 0;
     tp.star.scale.setScalar(Math.max(0.0001, on * (1 + 0.12 * flare + 0.16 * pulseK)));
     tp.star.rotation.y = clock * 0.32;
-    tp.glow.material.opacity = Math.min(1, on * (0.52 + 0.38 * flare) * breathe + pulseK * 0.4);
-    tp.glow.scale.setScalar(tp.glowBase * Math.max(0.001, on * (0.85 + 0.45 * flare + 0.25 * pulseK) * breathe));
-    tp.cross.material.opacity = Math.min(1, on * (0.55 + 0.4 * flare) + pulseK * 0.35);
-    tp.cross.scale.setScalar(tp.crossBase * Math.max(0.001, on * (0.8 + 0.5 * flare + 0.2 * pulseK)));
+    // 树顶亮度整体压低一档：柔光与十字星芒更克制，避免顶部一团死白
+    tp.glow.material.opacity = Math.min(1, on * (0.32 + 0.22 * flare) * breathe + pulseK * 0.26);
+    tp.glow.scale.setScalar(tp.glowBase * Math.max(0.001, on * (0.78 + 0.34 * flare + 0.2 * pulseK) * breathe));
+    tp.cross.material.opacity = Math.min(1, on * (0.38 + 0.28 * flare) + pulseK * 0.24);
+    tp.cross.scale.setScalar(tp.crossBase * Math.max(0.001, on * (0.74 + 0.4 * flare + 0.16 * pulseK)));
     tp.cross.material.rotation = clock * 0.05;
     if (ft > 0 && ft < 1.6) {
       const q = ft / 1.6;
-      tp.ring.material.opacity = Math.pow(1 - q, 2) * 0.78;
+      tp.ring.material.opacity = Math.pow(1 - q, 2) * 0.58;
       const sc = 0.5 + easeOutCubic(q) * 4.2;
       tp.ring.scale.set(sc, sc, 1);
     } else {
@@ -2464,7 +2467,7 @@
     const color = cfg.color == null ? 0xff88b0 : cfg.color;
     const mat = new T.MeshPhysicalMaterial({
       color: color, roughness: 0.18, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.1,
-      emissive: color, emissiveIntensity: 0.45, envMapIntensity: 1.3
+      emissive: color, emissiveIntensity: 0.3, envMapIntensity: 1.3
     });
     const rootG = new T.Group();
     rootG.position.set(0, y, 0);
@@ -2508,6 +2511,788 @@
     g.fillText('福', sz / 2, sz / 2 + 4);
     return canvasTexture(c, { anisotropy: 4 });
   }
+
+  /* ==========================================================================
+   * 树下小物 · 每棵树专属的 3D 小物件（替代原先统一的礼盒）
+   * 所有造型均由 Three.js 基础几何体 + 程序化贴图拼装，无外部模型/图片。
+   * 约定：每个 make* 返回的 Group 以「底部中心」为原点（y=0 贴地），默认面向 +z。
+   * ======================================================================== */
+  const itemTexCache = {};
+  function getItemTex(key, factory) {
+    if (!itemTexCache[key]) {
+      const t = factory();
+      t.userData.keep = true;
+      itemTexCache[key] = t;
+    }
+    return itemTexCache[key];
+  }
+
+  /** 键盘贴图：深色底板 + 多行小键帽 */
+  function makeKeyboardTexture() {
+    const W = 256, H = 96;
+    const c = makeCanvas(W, H);
+    const g = c.getContext('2d');
+    g.fillStyle = '#16232b';
+    g.fillRect(0, 0, W, H);
+    const rng = mulberry32(0x4B3B0A);
+    const rows = 4;
+    for (let r = 0; r < rows; r++) {
+      const y = 8 + r * 21;
+      const cols = r === rows - 1 ? 10 : 12;
+      for (let k = 0; k < cols; k++) {
+        const w = r === rows - 1 && k === 4 ? 56 : 15;
+        const x = 8 + k * (W - 16) / cols + (k > 4 && r === rows - 1 ? 41 : 0);
+        if (x + w > W - 6) continue;
+        const shade = 48 + Math.floor(rng() * 18);
+        g.fillStyle = 'rgb(' + shade + ',' + (shade + 22) + ',' + (shade + 30) + ')';
+        g.beginPath();
+        g.roundRect ? g.roundRect(x, y, w, 15, 3) : g.rect(x, y, w, 15);
+        g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.07)';
+        g.fillRect(x + 2, y + 2, w - 4, 2);
+      }
+    }
+    return canvasTexture(c, { anisotropy: 4 });
+  }
+
+  /** 代码屏幕贴图：深色底 + 缩进彩色代码条 + 顶部窗口点与一颗小星 */
+  function makeCodeScreenTexture() {
+    const W = 256, H = 160;
+    const c = makeCanvas(W, H);
+    const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#071a22');
+    bg.addColorStop(1, '#0b2a30');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    // 顶部窗口栏
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    g.fillRect(0, 0, W, 20);
+    const dots = ['#ff7a7a', '#ffd166', '#7fe0b4'];
+    for (let i = 0; i < 3; i++) {
+      g.fillStyle = dots[i];
+      g.beginPath(); g.arc(12 + i * 12, 10, 3.5, 0, TAU); g.fill();
+    }
+    // 代码行
+    const cols = ['#8fe0b4', '#ffd58a', '#8fd8ff', '#ffb3c8', '#e8f0e8', '#c9b6ff'];
+    const rng = mulberry32(0xC0DE55);
+    for (let line = 0; line < 9; line++) {
+      let x = 14 + (line % 4 === 0 ? 0 : 10 + (line % 3) * 8);
+      const y = 34 + line * 13;
+      if (line === 4) x += 12;
+      if (line === 7) x += 18;
+      const segs = 1 + Math.floor(rng() * 3);
+      for (let s = 0; s < segs; s++) {
+        const w = 16 + rng() * 46;
+        g.fillStyle = cols[Math.floor(rng() * cols.length)];
+        g.globalAlpha = 0.88;
+        g.beginPath();
+        if (g.roundRect) g.roundRect(x, y, w, 5, 2.5); else g.rect(x, y, w, 5);
+        g.fill();
+        x += w + 7;
+        if (x > W - 20) break;
+      }
+    }
+    g.globalAlpha = 1;
+    // 右下角一颗发光小星
+    g.fillStyle = '#ffe6a0';
+    g.shadowColor = 'rgba(255,220,140,0.9)';
+    g.shadowBlur = 8;
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 === 0 ? 9 : 4;
+      const a = -Math.PI / 2 + (i / 10) * TAU;
+      const x = W - 30 + Math.cos(a) * rr, y = H - 26 + Math.sin(a) * rr;
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.closePath();
+    g.fill();
+    return canvasTexture(c, { anisotropy: 4 });
+  }
+
+  /** 竖条纹贴图（爆米花桶等） */
+  function makeStripeTexture(c1, c2, n) {
+    const W = 256, H = 128;
+    const c = makeCanvas(W, H);
+    const g = c.getContext('2d');
+    g.fillStyle = c1;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = c2;
+    const sw = W / n;
+    for (let i = 0; i < n; i += 2) {
+      g.fillRect(i * sw, 0, sw, H);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    g.fillRect(0, 0, W, 10);
+    g.fillRect(0, H - 10, W, 10);
+    return canvasTexture(c, { wrapS: T.RepeatWrapping, anisotropy: 4 });
+  }
+
+  /** 零食袋贴纸（圆角矩形 + 斜纹 + 薯片 + 字样），透明边角露出袋体本色 */
+  function makeSnackLabelTexture(c1, c2, accent) {
+    const SZ = 192;
+    const c = makeCanvas(SZ, SZ);
+    const g = c.getContext('2d');
+    const r = 26;
+    g.save();
+    g.beginPath();
+    if (g.roundRect) g.roundRect(10, 10, SZ - 20, SZ - 20, r);
+    else { g.moveTo(10 + r, 10); g.arcTo(SZ - 10, 10, SZ - 10, SZ - 10, r); g.arcTo(SZ - 10, SZ - 10, 10, SZ - 10, r); g.arcTo(10, SZ - 10, 10, 10, r); g.arcTo(10, 10, SZ - 10, 10, r); g.closePath(); }
+    g.clip();
+    const lg = g.createLinearGradient(0, 0, SZ, SZ);
+    lg.addColorStop(0, c1);
+    lg.addColorStop(1, c2);
+    g.fillStyle = lg;
+    g.fillRect(0, 0, SZ, SZ);
+    // 斜向浅色条纹
+    g.fillStyle = 'rgba(255,255,255,0.16)';
+    for (let i = -6; i < 10; i++) {
+      g.save();
+      g.translate(i * 30, 0);
+      g.rotate(0.5);
+      g.fillRect(0, -60, 12, 320);
+      g.restore();
+    }
+    // 三片薯片
+    for (let i = 0; i < 3; i++) {
+      const cx = 96 + (i - 1) * 34, cy = 88 - Math.abs(i - 1) * 12;
+      g.save();
+      g.translate(cx, cy);
+      g.rotate((i - 1) * 0.35);
+      g.fillStyle = '#ffd27a';
+      g.strokeStyle = '#e0a64a';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.ellipse(0, 0, 28, 19, 0, 0, TAU);
+      g.fill();
+      g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.45)';
+      g.beginPath();
+      g.ellipse(-7, -5, 11, 5, -0.3, 0, TAU);
+      g.fill();
+      g.restore();
+    }
+    // 顶部小星与底部字样
+    g.fillStyle = accent;
+    g.font = '900 34px "Arial Black",Arial,"Microsoft YaHei",sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 6;
+    g.strokeStyle = 'rgba(60,26,10,0.55)';
+    g.strokeText('YUM!', SZ / 2, 152);
+    g.fillText('YUM!', SZ / 2, 152);
+    g.restore();
+    // 白色描边
+    g.strokeStyle = 'rgba(255,255,255,0.75)';
+    g.lineWidth = 5;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(12, 12, SZ - 24, SZ - 24, r - 2);
+    g.stroke();
+    return canvasTexture(c, { anisotropy: 4 });
+  }
+
+  /** 把物件放到 world 层：隐藏，随生长在 62% 之后缩放出现 */
+  function addItems(world, list) {
+    const group = new T.Group();
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      const obj = it.make();
+      // 统一略向外、向前摆一点并放大，避免被积雪埋住、让镜头里看得清
+      obj.position.set(it.x * 1.2, it.y == null ? 0 : it.y, it.z * 1.14);
+      obj.rotation.y = it.rot || 0;
+      obj.scale.multiplyScalar(it.s == null ? 1.28 : it.s);
+      group.add(obj);
+    }
+    group.visible = false;
+    world.add(group);
+    return group;
+  }
+
+  /** 玩具小熊（坐姿）：圆头圆耳、奶油肚皮、蝴蝶结，约 0.35 高 */
+  function makeTeddy(fur, bow, scale) {
+    const g = new T.Group();
+    const s = scale == null ? 0.95 : scale;
+    const furMat = new T.MeshStandardMaterial({ color: fur, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.5 });
+    const creamMat = new T.MeshStandardMaterial({ color: 0xfbeed8, roughness: 0.9, envMapIntensity: 0.45 });
+    const darkMat = new T.MeshStandardMaterial({ color: 0x241a16, roughness: 0.32, metalness: 0.1 });
+    const bowMat = new T.MeshStandardMaterial({ color: bow, roughness: 0.45, metalness: 0.08, envMapIntensity: 0.8 });
+    const inner = new T.Group();
+    function ball(mat, r, x, y, z, sx, sy, sz, rx, rz) {
+      const m = new T.Mesh(new T.SphereGeometry(r, 18, 14), mat);
+      m.position.set(x, y, z);
+      if (sx != null) m.scale.set(sx, sy, sz);
+      if (rx) m.rotation.x = rx;
+      if (rz) m.rotation.z = rz;
+      inner.add(m);
+      return m;
+    }
+    // 身体与肚皮
+    ball(furMat, 0.098, 0, 0.102, 0, 1, 1.06, 0.92);
+    ball(creamMat, 0.07, 0, 0.095, 0.05, 1, 1.05, 0.52);
+    // 头与耳朵
+    ball(furMat, 0.092, 0, 0.252, 0.012);
+    ball(furMat, 0.036, -0.07, 0.322, 0.0, 1, 1, 0.62);
+    ball(furMat, 0.036, 0.07, 0.322, 0.0, 1, 1, 0.62);
+    ball(creamMat, 0.021, -0.07, 0.322, 0.017, 1, 1, 0.5);
+    ball(creamMat, 0.021, 0.07, 0.322, 0.017, 1, 1, 0.5);
+    // 口鼻与眼睛
+    ball(creamMat, 0.041, 0, 0.232, 0.078, 1, 0.82, 0.76);
+    ball(darkMat, 0.013, 0, 0.242, 0.113, 1.15, 0.9, 0.8);
+    ball(darkMat, 0.0105, -0.034, 0.268, 0.084);
+    ball(darkMat, 0.0105, 0.034, 0.268, 0.084);
+    ball(new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }), 0.004, -0.037, 0.272, 0.092);
+    ball(new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }), 0.004, 0.031, 0.272, 0.092);
+    // 手脚
+    ball(furMat, 0.04, -0.098, 0.162, 0.022, 0.82, 1.25, 0.85, 0, -0.42);
+    ball(furMat, 0.04, 0.098, 0.162, 0.022, 0.82, 1.25, 0.85, 0, 0.42);
+    ball(furMat, 0.048, -0.058, 0.042, 0.055, 0.95, 0.78, 1.2);
+    ball(furMat, 0.048, 0.058, 0.042, 0.055, 0.95, 0.78, 1.2);
+    ball(creamMat, 0.024, -0.058, 0.048, 0.1, 1, 0.72, 0.42);
+    ball(creamMat, 0.024, 0.058, 0.048, 0.1, 1, 0.72, 0.42);
+    // 蝴蝶结
+    const bL = ball(bowMat, 0.03, -0.036, 0.188, 0.066, 1.05, 0.62, 0.42, 0, -0.35);
+    ball(bowMat, 0.03, 0.036, 0.188, 0.066, 1.05, 0.62, 0.42, 0, 0.35);
+    ball(bowMat, 0.016, 0, 0.188, 0.076, 0.85, 0.85, 0.75);
+    g.add(inner);
+    g.scale.setScalar(s);
+    return g;
+  }
+
+  /** 游戏手柄（竖立微后仰，正面朝相机）：双握把 + 十字键 + 彩色 ABXY + 双摇杆 */
+  function makeGamepad(bodyColor, accentColor, scale) {
+    const g = new T.Group();
+    const inner = new T.Group();
+    const bodyMat = new T.MeshStandardMaterial({ color: bodyColor, roughness: 0.42, metalness: 0.12, envMapIntensity: 0.9 });
+    const darkMat = new T.MeshStandardMaterial({ color: 0x1c2530, roughness: 0.45, metalness: 0.2, envMapIntensity: 0.7 });
+    const accMat = new T.MeshStandardMaterial({ color: accentColor, roughness: 0.38, metalness: 0.22, envMapIntensity: 0.9 });
+    const greyMat = new T.MeshStandardMaterial({ color: 0x8a97a6, roughness: 0.5, metalness: 0.2 });
+    // 主面板与左右握把
+    const pad = new T.Mesh(new T.SphereGeometry(1, 22, 16), bodyMat);
+    pad.scale.set(0.152, 0.082, 0.032);
+    pad.position.set(0, 0.19, 0);
+    inner.add(pad);
+    for (let s = -1; s <= 1; s += 2) {
+      const grip = new T.Mesh(new T.CapsuleGeometry(0.043, 0.08, 4, 12), bodyMat);
+      grip.scale.z = 0.8;
+      grip.position.set(s * 0.106, 0.128, 0);
+      grip.rotation.z = s * 0.42;
+      inner.add(grip);
+    }
+    // 肩键
+    for (let s = -1; s <= 1; s += 2) {
+      const sh = new T.Mesh(new T.BoxGeometry(0.062, 0.022, 0.034), accMat);
+      sh.position.set(s * 0.076, 0.252, -0.004);
+      sh.rotation.z = -s * 0.14;
+      inner.add(sh);
+    }
+    // 十字键
+    const dpV = new T.Mesh(new T.BoxGeometry(0.013, 0.044, 0.012), darkMat);
+    dpV.position.set(-0.07, 0.2, 0.031);
+    const dpH = new T.Mesh(new T.BoxGeometry(0.044, 0.013, 0.012), darkMat);
+    dpH.position.set(-0.07, 0.2, 0.031);
+    inner.add(dpV, dpH);
+    // ABXY 彩色按键
+    const btnDefs = [[0.068, 0.228, 0x57d68f], [0.09, 0.2, 0xff6f6b], [0.068, 0.172, 0x63b8ff], [0.046, 0.2, 0xffd166]];
+    for (let i = 0; i < btnDefs.length; i++) {
+      const bd = btnDefs[i];
+      const m = new T.MeshStandardMaterial({ color: bd[2], roughness: 0.35, metalness: 0.1, emissive: bd[2], emissiveIntensity: 0.22 });
+      const btn = new T.Mesh(new T.CylinderGeometry(0.0115, 0.0115, 0.012, 12), m);
+      btn.rotation.x = Math.PI / 2;
+      btn.position.set(bd[0], bd[1], 0.031);
+      inner.add(btn);
+    }
+    // 双摇杆
+    for (let s = -1; s <= 1; s += 2) {
+      const stem = new T.Mesh(new T.CylinderGeometry(0.012, 0.014, 0.016, 12), darkMat);
+      stem.rotation.x = Math.PI / 2;
+      stem.position.set(s * 0.026, 0.174, 0.034);
+      inner.add(stem);
+      const cap = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.008, 14), accMat);
+      cap.rotation.x = Math.PI / 2;
+      cap.position.set(s * 0.026, 0.174, 0.043);
+      inner.add(cap);
+    }
+    // 中间小键
+    for (let s = -1; s <= 1; s += 2) {
+      const mb = new T.Mesh(new T.CylinderGeometry(0.0065, 0.0065, 0.01, 10), greyMat);
+      mb.rotation.x = Math.PI / 2;
+      mb.position.set(s * 0.011, 0.232, 0.031);
+      inner.add(mb);
+    }
+    inner.position.y = 0.045;
+    g.add(inner);
+    g.rotation.x = -0.26;      // 微微后仰，把玩面朝向镜头
+    g.scale.setScalar(scale == null ? 0.98 : scale);
+    return g;
+  }
+
+  /** 热饮马克杯（带杯碟）：咖啡 / 热可可，可选棉花糖 */
+  function makeMug(cupColor, drinkColor, opts) {
+    opts = opts || {};
+    const g = new T.Group();
+    const cupMat = new T.MeshStandardMaterial({ color: cupColor, roughness: 0.28, metalness: 0.04, envMapIntensity: 0.9 });
+    const drinkMat = new T.MeshStandardMaterial({
+      color: drinkColor, roughness: 0.35, metalness: 0.0,
+      emissive: drinkColor, emissiveIntensity: 0.12, envMapIntensity: 0.6
+    });
+    const trimMat = new T.MeshStandardMaterial({ color: opts.trim == null ? 0xf2dcb8 : opts.trim, roughness: 0.4, metalness: 0.15 });
+    // 杯碟
+    const saucer = new T.Mesh(new T.CylinderGeometry(0.105, 0.085, 0.012, 24), cupMat);
+    saucer.position.y = 0.006;
+    g.add(saucer);
+    // 杯身
+    const body = new T.Mesh(new T.CylinderGeometry(0.072, 0.055, 0.148, 24), cupMat);
+    body.position.y = 0.086;
+    g.add(body);
+    // 杯口与饮品
+    const rim = new T.Mesh(new T.TorusGeometry(0.071, 0.007, 8, 24), cupMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.16;
+    g.add(rim);
+    const liquid = new T.Mesh(new T.CylinderGeometry(0.065, 0.065, 0.006, 24), drinkMat);
+    liquid.position.y = 0.158;
+    g.add(liquid);
+    // 杯把
+    const handle = new T.Mesh(new T.TorusGeometry(0.042, 0.011, 8, 18), cupMat);
+    handle.position.set(0.086, 0.09, 0);
+    g.add(handle);
+    // 杯身装饰带
+    const band = new T.Mesh(new T.CylinderGeometry(0.068, 0.062, 0.022, 24, 1, true), trimMat);
+    band.position.y = 0.115;
+    g.add(band);
+    // 棉花糖或奶泡小点
+    if (opts.marshmallow) {
+      const mmMat = new T.MeshStandardMaterial({ color: 0xfff4e4, roughness: 0.8, emissive: 0x332211, emissiveIntensity: 0.15 });
+      const poss = [[-0.022, 0.166, 0.012], [0.018, 0.166, -0.012], [0.004, 0.166, 0.024]];
+      for (let i = 0; i < poss.length; i++) {
+        const m = new T.Mesh(new T.SphereGeometry(0.017, 10, 8), mmMat);
+        m.scale.y = 0.75;
+        m.position.set(poss[i][0], poss[i][1], poss[i][2]);
+        g.add(m);
+      }
+    } else {
+      const foam = new T.Mesh(new T.TorusGeometry(0.05, 0.006, 6, 20), new T.MeshStandardMaterial({ color: 0xf2d8b0, roughness: 0.6 }));
+      foam.rotation.x = Math.PI / 2;
+      foam.position.y = 0.162;
+      g.add(foam);
+    }
+    return g;
+  }
+
+  /** 打开的笔记本电脑：银色机身 + 发光代码屏 + 键盘贴图 */
+  function makeLaptop(scale) {
+    const g = new T.Group();
+    const alu = new T.MeshStandardMaterial({ color: 0xd8e2e6, roughness: 0.34, metalness: 0.72, envMapIntensity: 1.15 });
+    const dark = new T.MeshStandardMaterial({ color: 0x1d2a32, roughness: 0.55, metalness: 0.15 });
+    const base = new T.Mesh(new T.BoxGeometry(0.35, 0.018, 0.235), alu);
+    base.position.set(0, 0.009, 0);
+    g.add(base);
+    // 键盘
+    const kbd = new T.Mesh(new T.PlaneGeometry(0.3, 0.108), new T.MeshBasicMaterial({ map: getItemTex('kbd', makeKeyboardTexture) }));
+    kbd.rotation.x = -Math.PI / 2;
+    kbd.position.set(0, 0.0192, -0.028);
+    g.add(kbd);
+    // 触控板
+    const tp = new T.Mesh(new T.PlaneGeometry(0.085, 0.045), new T.MeshStandardMaterial({ color: 0xbfccd2, roughness: 0.22, metalness: 0.65 }));
+    tp.rotation.x = -Math.PI / 2;
+    tp.position.set(0, 0.0188, 0.072);
+    g.add(tp);
+    // 屏幕（铰链在后沿，向后仰）
+    const lid = new T.Group();
+    lid.position.set(0, 0.017, -0.112);
+    const lidBack = new T.Mesh(new T.BoxGeometry(0.35, 0.218, 0.012), alu);
+    lidBack.position.set(0, 0.109, 0);
+    lid.add(lidBack);
+    const bezel = new T.Mesh(new T.PlaneGeometry(0.335, 0.203), new T.MeshBasicMaterial({ color: 0x09171d }));
+    bezel.position.set(0, 0.109, 0.0066);
+    lid.add(bezel);
+    const screen = new T.Mesh(new T.PlaneGeometry(0.305, 0.18), new T.MeshBasicMaterial({ map: getItemTex('code', makeCodeScreenTexture), toneMapped: false }));
+    screen.position.set(0, 0.109, 0.0072);
+    lid.add(screen);
+    lid.rotation.x = -0.3;
+    g.add(lid);
+    g.scale.setScalar(scale == null ? 0.95 : scale);
+    return g;
+  }
+
+  /** 两本叠放的精装书（书脊 + 米色书页 + 书签带） */
+  function makeBooks() {
+    const g = new T.Group();
+    function book(w, h, d, coverColor, bandColor, x, z, ry, yBase) {
+      const grp = new T.Group();
+      const coverMat = new T.MeshStandardMaterial({ color: coverColor, roughness: 0.58, metalness: 0.05, envMapIntensity: 0.6 });
+      const pageMat = new T.MeshStandardMaterial({ color: 0xf7f0dc, roughness: 0.88 });
+      const bandMat = new T.MeshStandardMaterial({ color: bandColor, roughness: 0.45, metalness: 0.25 });
+      // 上下封皮与书脊
+      const topC = new T.Mesh(new T.BoxGeometry(w, h * 0.16, d), coverMat);
+      topC.position.y = h * 0.92;
+      const botC = new T.Mesh(new T.BoxGeometry(w, h * 0.16, d), coverMat);
+      botC.position.y = h * 0.08;
+      const spine = new T.Mesh(new T.BoxGeometry(w * 0.09, h, d), coverMat);
+      spine.position.set(-w * 0.455, h * 0.5, 0);
+      const pages = new T.Mesh(new T.BoxGeometry(w * 0.9, h * 0.72, d * 0.94), pageMat);
+      pages.position.set(w * 0.04, h * 0.5, 0);
+      const band = new T.Mesh(new T.BoxGeometry(w * 0.075, h * 1.012, d * 1.012), bandMat);
+      band.position.set(-w * 0.28, h * 0.5, 0);
+      grp.add(topC, botC, spine, pages, band);
+      grp.position.set(x, yBase, z);
+      grp.rotation.y = ry || 0;
+      return grp;
+    }
+    g.add(book(0.23, 0.046, 0.155, 0x1d6f52, 0xffd36e, -0.012, 0.0, -0.18, 0));
+    g.add(book(0.2, 0.04, 0.14, 0xf2e4c4, 0xc84a3c, 0.02, 0.012, 0.22, 0.046));
+    // 书签带
+    const mark = new T.Mesh(new T.BoxGeometry(0.014, 0.006, 0.075), new T.MeshStandardMaterial({ color: 0xff6f5a, roughness: 0.5 }));
+    mark.position.set(0.075, 0.088, 0.072);
+    g.add(mark);
+    return g;
+  }
+
+  /** 珍珠奶茶：奶茶色杯身 + 杯套 + 珍珠 + 奶盖 + 透明半球盖 + 吸管 */
+  function makeBoba(teaColor, accentColor, topColor) {
+    const g = new T.Group();
+    const tea = new T.MeshStandardMaterial({ color: teaColor, roughness: 0.36, metalness: 0.0, envMapIntensity: 0.65 });
+    const sleeve = new T.MeshStandardMaterial({ color: accentColor, roughness: 0.5, metalness: 0.05, envMapIntensity: 0.6 });
+    const pearl = new T.MeshStandardMaterial({ color: 0x33201a, roughness: 0.25, metalness: 0.08, envMapIntensity: 0.9 });
+    const foam = new T.MeshStandardMaterial({ color: topColor, roughness: 0.55, envMapIntensity: 0.5 });
+    const plastic = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.12, metalness: 0.0, transparent: true, opacity: 0.26, clearcoat: 1, depthWrite: false });
+    const straw = new T.MeshStandardMaterial({ color: accentColor, roughness: 0.35, metalness: 0.05 });
+    // 杯身（上宽下窄）
+    const cup = new T.Mesh(new T.CylinderGeometry(0.066, 0.05, 0.2, 26), tea);
+    cup.position.y = 0.1;
+    g.add(cup);
+    // 底部珍珠（贴在杯壁外侧一圈，正面可见）
+    const rng = mulberry32(0xB0BA11);
+    for (let i = 0; i < 12; i++) {
+      const a = -1.35 + (i / 11) * 2.7 + (rng() - 0.5) * 0.12;
+      const y = 0.022 + rng() * 0.06 + (Math.abs(a) < 0.6 ? 0.05 : 0.0);
+      const rr = 0.047 + (y - 0.022) * 0.09;
+      const p = new T.Mesh(new T.SphereGeometry(0.0135, 10, 8), pearl);
+      p.position.set(Math.sin(a) * rr, y, Math.cos(a) * rr);
+      g.add(p);
+    }
+    // 杯套
+    const sl = new T.Mesh(new T.CylinderGeometry(0.0635, 0.0565, 0.072, 26, 1, true), sleeve);
+    sl.position.y = 0.105;
+    g.add(sl);
+    // 奶盖
+    const cap = new T.Mesh(new T.CylinderGeometry(0.067, 0.067, 0.018, 26), foam);
+    cap.position.y = 0.205;
+    g.add(cap);
+    // 透明半球盖
+    const dome = new T.Mesh(new T.SphereGeometry(0.066, 20, 10, 0, TAU, 0, Math.PI / 2), plastic);
+    dome.position.y = 0.213;
+    dome.renderOrder = 3;
+    g.add(dome);
+    // 吸管
+    const st = new T.Mesh(new T.CylinderGeometry(0.0115, 0.0115, 0.17, 12), straw);
+    st.position.set(0.022, 0.305, 0.005);
+    st.rotation.z = -0.2;
+    st.rotation.x = 0.08;
+    g.add(st);
+    return g;
+  }
+
+  /** 薯片零食袋：鼓起的袋体 + 上下封口 + 正面贴纸 */
+  function makeSnackBag(bagColor, labelC1, labelC2, accent) {
+    const g = new T.Group();
+    const bagMat = new T.MeshStandardMaterial({ color: bagColor, roughness: 0.52, metalness: 0.18, envMapIntensity: 0.75 });
+    const sealMat = new T.MeshStandardMaterial({ color: bagColor, roughness: 0.4, metalness: 0.3, envMapIntensity: 0.8 });
+    const body = new T.Mesh(new T.SphereGeometry(1, 22, 18), bagMat);
+    body.scale.set(0.094, 0.126, 0.044);
+    body.position.y = 0.152;
+    g.add(body);
+    const sealT = new T.Mesh(new T.BoxGeometry(0.126, 0.018, 0.016), sealMat);
+    sealT.position.y = 0.283;
+    g.add(sealT);
+    const sealB = new T.Mesh(new T.BoxGeometry(0.126, 0.016, 0.016), sealMat);
+    sealB.position.y = 0.021;
+    g.add(sealB);
+    // 袋口压纹
+    for (let i = 0; i < 5; i++) {
+      const ridge = new T.Mesh(new T.BoxGeometry(0.108, 0.004, 0.02), sealMat);
+      ridge.position.set(0, 0.292 + (i % 2) * 0.006 - 0.002, 0);
+      g.add(ridge);
+    }
+    const label = new T.Mesh(
+      new T.PlaneGeometry(0.155, 0.155),
+      new T.MeshBasicMaterial({
+        map: getItemTex('snack-' + labelC1 + '-' + labelC2, function () { return makeSnackLabelTexture(labelC1, labelC2, accent); }),
+        transparent: true, alphaTest: 0.02
+      })
+    );
+    label.position.set(0, 0.156, 0.0425);
+    g.add(label);
+    return g;
+  }
+
+  /** 汽水易拉罐：金属罐身 + 上下卷边 + 拉环 + 标签带 */
+  function makeCan(bodyColor, bandColor, scale) {
+    const g = new T.Group();
+    const metal = new T.MeshStandardMaterial({ color: 0xc9d4da, roughness: 0.22, metalness: 0.9, envMapIntensity: 1.3 });
+    const bodyMat = new T.MeshStandardMaterial({ color: bodyColor, roughness: 0.28, metalness: 0.55, envMapIntensity: 1.15 });
+    const bandMat = new T.MeshStandardMaterial({ color: bandColor, roughness: 0.32, metalness: 0.35, envMapIntensity: 1.0 });
+    const body = new T.Mesh(new T.CylinderGeometry(0.041, 0.041, 0.15, 24), bodyMat);
+    body.position.y = 0.078;
+    g.add(body);
+    const band = new T.Mesh(new T.CylinderGeometry(0.0422, 0.0422, 0.06, 24, 1, true), bandMat);
+    band.position.y = 0.082;
+    g.add(band);
+    const rimB = new T.Mesh(new T.CylinderGeometry(0.043, 0.041, 0.012, 24), metal);
+    rimB.position.y = 0.006;
+    g.add(rimB);
+    const rimT = new T.Mesh(new T.CylinderGeometry(0.042, 0.043, 0.014, 24), metal);
+    rimT.position.y = 0.156;
+    g.add(rimT);
+    const lid = new T.Mesh(new T.CylinderGeometry(0.036, 0.036, 0.004, 24), metal);
+    lid.position.y = 0.163;
+    g.add(lid);
+    const tab = new T.Mesh(new T.BoxGeometry(0.02, 0.004, 0.01), metal);
+    tab.position.set(0.002, 0.168, 0.004);
+    tab.rotation.y = 0.4;
+    g.add(tab);
+    g.scale.setScalar(scale == null ? 1.12 : scale);
+    return g;
+  }
+
+  /** 小雪人摆件：两层雪球 + 礼帽 + 胡萝卜鼻 + 红围巾 + 树枝手 */
+  function makeSnowman(scale) {
+    const g = new T.Group();
+    const snow = new T.MeshStandardMaterial({ color: 0xf2f9ff, roughness: 0.78, metalness: 0.0, emissive: 0x24384a, emissiveIntensity: 0.35, envMapIntensity: 0.6 });
+    const coal = new T.MeshStandardMaterial({ color: 0x1b2028, roughness: 0.35, metalness: 0.1 });
+    const hatMat = new T.MeshStandardMaterial({ color: 0x232b36, roughness: 0.55, metalness: 0.1 });
+    const red = new T.MeshStandardMaterial({ color: 0xe8403a, roughness: 0.55, metalness: 0.04 });
+    const carrot = new T.MeshStandardMaterial({ color: 0xff8a2a, roughness: 0.5 });
+    const twig = new T.MeshStandardMaterial({ color: 0x6b4728, roughness: 0.85 });
+    const b1 = new T.Mesh(new T.SphereGeometry(0.074, 20, 16), snow);
+    b1.position.y = 0.072;
+    b1.scale.y = 0.94;
+    g.add(b1);
+    const b2 = new T.Mesh(new T.SphereGeometry(0.055, 18, 14), snow);
+    b2.position.y = 0.17;
+    g.add(b2);
+    const b3 = new T.Mesh(new T.SphereGeometry(0.042, 18, 14), snow);
+    b3.position.y = 0.248;
+    g.add(b3);
+    // 眼睛、嘴与纽扣
+    for (let s = -1; s <= 1; s += 2) {
+      const eye = new T.Mesh(new T.SphereGeometry(0.006, 8, 6), coal);
+      eye.position.set(s * 0.016, 0.262, 0.037);
+      g.add(eye);
+    }
+    for (let s = -1; s <= 1; s += 2) {
+      const btn = new T.Mesh(new T.SphereGeometry(0.0062, 8, 6), coal);
+      btn.position.set(0, 0.19 + s * 0.026, 0.052);
+      g.add(btn);
+    }
+    const btn3 = new T.Mesh(new T.SphereGeometry(0.007, 8, 6), coal);
+    btn3.position.set(0, 0.092, 0.07);
+    g.add(btn3);
+    // 胡萝卜鼻
+    const nose = new T.Mesh(new T.ConeGeometry(0.011, 0.05, 10), carrot);
+    nose.rotation.x = Math.PI / 2;
+    nose.position.set(0, 0.25, 0.064);
+    g.add(nose);
+    // 红围巾
+    const scarf = new T.Mesh(new T.TorusGeometry(0.041, 0.013, 8, 20), red);
+    scarf.rotation.x = Math.PI / 2;
+    scarf.position.y = 0.217;
+    g.add(scarf);
+    const tail = new T.Mesh(new T.BoxGeometry(0.02, 0.07, 0.012), red);
+    tail.position.set(0.03, 0.18, 0.045);
+    tail.rotation.z = -0.22;
+    tail.rotation.x = 0.15;
+    g.add(tail);
+    // 礼帽
+    const brim = new T.Mesh(new T.CylinderGeometry(0.052, 0.052, 0.009, 20), hatMat);
+    brim.position.y = 0.282;
+    brim.rotation.z = 0.06;
+    g.add(brim);
+    const crown = new T.Mesh(new T.CylinderGeometry(0.033, 0.035, 0.058, 20), hatMat);
+    crown.position.set(-0.003, 0.313, 0);
+    crown.rotation.z = 0.06;
+    g.add(crown);
+    const band = new T.Mesh(new T.CylinderGeometry(0.0355, 0.0365, 0.012, 20), red);
+    band.position.set(-0.001, 0.292, 0);
+    band.rotation.z = 0.06;
+    g.add(band);
+    // 树枝手臂
+    for (let s = -1; s <= 1; s += 2) {
+      const arm = new T.Mesh(new T.CylinderGeometry(0.005, 0.007, 0.095, 6), twig);
+      arm.position.set(s * 0.072, 0.182, 0);
+      arm.rotation.z = s * -1.05;
+      g.add(arm);
+    }
+    g.scale.setScalar(scale == null ? 0.95 : scale);
+    return g;
+  }
+
+  /** 爆米花桶：红白竖条纹纸桶 + 冒尖的奶油爆米花 */
+  function makePopcorn() {
+    const g = new T.Group();
+    const stripe = getItemTex('popcorn', function () { return makeStripeTexture('#f7efe0', '#d83a32', 14); });
+    const bucketMat = new T.MeshStandardMaterial({ map: stripe, roughness: 0.62, metalness: 0.02, envMapIntensity: 0.55, side: T.DoubleSide });
+    const bucket = new T.Mesh(new T.CylinderGeometry(0.086, 0.058, 0.2, 26, 1, true), bucketMat);
+    bucket.position.y = 0.1;
+    g.add(bucket);
+    const bottom = new T.Mesh(new T.CylinderGeometry(0.058, 0.058, 0.008, 22), new T.MeshStandardMaterial({ color: 0xd83a32, roughness: 0.6 }));
+    bottom.position.y = 0.004;
+    g.add(bottom);
+    const rim = new T.Mesh(new T.TorusGeometry(0.086, 0.006, 6, 26), new T.MeshStandardMaterial({ color: 0xfff4e2, roughness: 0.6 }));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.2;
+    g.add(rim);
+    // 爆米花堆
+    const popA = new T.MeshStandardMaterial({ color: 0xfff0c0, roughness: 0.85, envMapIntensity: 0.4 });
+    const popB = new T.MeshStandardMaterial({ color: 0xffe29a, roughness: 0.88, envMapIntensity: 0.4 });
+    const rng = mulberry32(0x90C0A);
+    for (let i = 0; i < 20; i++) {
+      const a = rng() * TAU;
+      const rr = Math.sqrt(rng()) * 0.064;
+      const h = 0.198 + rng() * 0.052 * (1 - rr / 0.09);
+      const m = new T.Mesh(new T.SphereGeometry(0.016 + rng() * 0.01, 10, 8), i % 3 === 0 ? popB : popA);
+      m.position.set(Math.cos(a) * rr, h, Math.sin(a) * rr);
+      m.scale.set(1, 0.82 + rng() * 0.5, 1);
+      m.rotation.set(rng() * 2, rng() * 2, 0);
+      g.add(m);
+    }
+    return g;
+  }
+
+  /** 草莓奶油小蛋糕：蛋糕胚 + 粉色奶油 + 裱花 + 草莓 */
+  function makeCake() {
+    const g = new T.Group();
+    const plateMat = new T.MeshStandardMaterial({ color: 0xfff6ee, roughness: 0.25, metalness: 0.05, envMapIntensity: 0.9 });
+    const sponge = new T.MeshStandardMaterial({ color: 0xf6dcc0, roughness: 0.8, envMapIntensity: 0.4 });
+    const cream = new T.MeshStandardMaterial({ color: 0xfff3f4, roughness: 0.45, envMapIntensity: 0.6 });
+    const pink = new T.MeshStandardMaterial({ color: 0xffb6cc, roughness: 0.45, envMapIntensity: 0.6 });
+    const berry = new T.MeshStandardMaterial({ color: 0xf0405c, roughness: 0.26, metalness: 0.02, emissive: 0x4a0812, emissiveIntensity: 0.25, envMapIntensity: 0.9 });
+    const leaf = new T.MeshStandardMaterial({ color: 0x3f9a5c, roughness: 0.6 });
+    const plate = new T.Mesh(new T.CylinderGeometry(0.112, 0.098, 0.012, 26), plateMat);
+    plate.position.y = 0.006;
+    g.add(plate);
+    const base = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 0.078, 26), sponge);
+    base.position.y = 0.051;
+    g.add(base);
+    const topCream = new T.Mesh(new T.CylinderGeometry(0.082, 0.082, 0.03, 26), pink);
+    topCream.position.y = 0.104;
+    g.add(topCream);
+    const drip = new T.Mesh(new T.TorusGeometry(0.082, 0.012, 8, 26), cream);
+    drip.rotation.x = Math.PI / 2;
+    drip.position.y = 0.092;
+    g.add(drip);
+    // 顶部一圈裱花
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * TAU;
+      const ro = new T.Mesh(new T.SphereGeometry(0.016, 10, 8), cream);
+      ro.position.set(Math.cos(a) * 0.062, 0.128, Math.sin(a) * 0.062);
+      ro.scale.y = 0.9;
+      g.add(ro);
+    }
+    const mid = new T.Mesh(new T.SphereGeometry(0.024, 12, 10), cream);
+    mid.position.y = 0.126;
+    mid.scale.y = 0.7;
+    g.add(mid);
+    // 草莓
+    const st = new T.Mesh(new T.SphereGeometry(0.023, 14, 12), berry);
+    st.position.y = 0.152;
+    st.scale.set(1, 1.18, 1);
+    g.add(st);
+    const cap = new T.Mesh(new T.ConeGeometry(0.016, 0.012, 8), leaf);
+    cap.position.y = 0.18;
+    cap.scale.y = 0.6;
+    g.add(cap);
+    return g;
+  }
+
+  /** 包装糖果：亮面糖球 + 两端拧起的糖纸 */
+  function makeCandy(colorA, colorB, scale) {
+    const g = new T.Group();
+    const candyMat = new T.MeshPhysicalMaterial({ color: colorA, roughness: 0.16, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.2, emissive: colorA, emissiveIntensity: 0.12 });
+    const wrapMat = new T.MeshStandardMaterial({ color: colorB, roughness: 0.35, metalness: 0.12, envMapIntensity: 0.8, flatShading: true });
+    const body = new T.Mesh(new T.SphereGeometry(0.046, 18, 14), candyMat);
+    body.scale.set(1.12, 0.88, 0.88);
+    body.position.y = 0.046;
+    g.add(body);
+    // 糖果高光条纹（细环）
+    const stripe = new T.Mesh(new T.TorusGeometry(0.045, 0.007, 6, 20), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, transparent: true, opacity: 0.65 }));
+    stripe.position.y = 0.046;
+    stripe.rotation.y = Math.PI / 2;
+    stripe.rotation.x = 0.5;
+    g.add(stripe);
+    for (let s = -1; s <= 1; s += 2) {
+      const wrap = new T.Mesh(new T.ConeGeometry(0.05, 0.062, 10, 3), wrapMat);
+      wrap.scale.z = 0.72;
+      wrap.position.set(s * 0.088, 0.046, 0);
+      wrap.rotation.z = s * Math.PI / 2;
+      g.add(wrap);
+      const knot = new T.Mesh(new T.TorusGeometry(0.017, 0.006, 6, 12), wrapMat);
+      knot.position.set(s * 0.062, 0.046, 0);
+      knot.rotation.y = Math.PI / 2;
+      g.add(knot);
+    }
+    g.scale.setScalar(scale == null ? 1 : scale);
+    return g;
+  }
+
+  /** 糖葫芦：竹签串四颗亮红糖球 */
+  function makeTanghulu() {
+    const g = new T.Group();
+    const stickMat = new T.MeshStandardMaterial({ color: 0xc9a26a, roughness: 0.85 });
+    const sugarMat = new T.MeshPhysicalMaterial({ color: 0xe8322a, roughness: 0.1, metalness: 0.02, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.35, emissive: 0x5a0a08, emissiveIntensity: 0.22 });
+    const stick = new T.Mesh(new T.CylinderGeometry(0.0065, 0.0055, 0.38, 8), stickMat);
+    stick.position.y = 0.19;
+    g.add(stick);
+    const ys = [0.085, 0.162, 0.239, 0.316];
+    for (let i = 0; i < ys.length; i++) {
+      const ball = new T.Mesh(new T.SphereGeometry(0.0355, 16, 12), sugarMat);
+      ball.position.y = ys[i];
+      g.add(ball);
+      const shine = new T.Mesh(new T.SphereGeometry(0.012, 8, 6), new T.MeshBasicMaterial({ color: 0xffd8c0, transparent: true, opacity: 0.55 }));
+      shine.position.set(-0.015, ys[i] + 0.017, 0.027);
+      g.add(shine);
+    }
+    g.rotation.z = 0.12;
+    g.rotation.x = -0.06;
+    return g;
+  }
+
+  /** 两个带叶橘子（传统年味） */
+  function makeMandarins() {
+    const g = new T.Group();
+    const peel = new T.MeshStandardMaterial({ color: 0xff9a2e, roughness: 0.55, metalness: 0.0, envMapIntensity: 0.7, emissive: 0x3a1a00, emissiveIntensity: 0.25 });
+    const leafMat = new T.MeshStandardMaterial({ color: 0x3f9e5c, roughness: 0.5, envMapIntensity: 0.6 });
+    const stemMat = new T.MeshStandardMaterial({ color: 0x6b4a26, roughness: 0.8 });
+    function one(x, z, r, ry) {
+      const grp = new T.Group();
+      const body = new T.Mesh(new T.SphereGeometry(r, 20, 16), peel);
+      body.scale.y = 0.88;
+      body.position.y = r * 0.86;
+      grp.add(body);
+      const st = new T.Mesh(new T.CylinderGeometry(r * 0.045, r * 0.06, r * 0.18, 6), stemMat);
+      st.position.y = r * 1.72;
+      grp.add(st);
+      const lf = new T.Mesh(new T.SphereGeometry(r * 0.42, 10, 6), leafMat);
+      lf.scale.set(1.5, 0.16, 0.62);
+      lf.position.set(r * 0.32, r * 1.68, 0);
+      lf.rotation.z = 0.35;
+      lf.rotation.y = 0.4;
+      grp.add(lf);
+      const lf2 = new T.Mesh(new T.SphereGeometry(r * 0.32, 10, 6), leafMat);
+      lf2.scale.set(1.4, 0.16, 0.58);
+      lf2.position.set(-r * 0.24, r * 1.66, r * 0.06);
+      lf2.rotation.z = -0.4;
+      lf2.rotation.y = 0.2;
+      grp.add(lf2);
+      grp.position.set(x, 0, z);
+      grp.rotation.y = ry || 0;
+      return grp;
+    }
+    g.add(one(-0.025, 0.0, 0.062, 0.2));
+    g.add(one(0.075, 0.035, 0.048, -0.5));
+    return g;
+  }
+
 
   /* ==========================================================================
    * 造型一：娜 —— 珊瑚暖金螺旋粒子树 + 气球 / 彩球 / 雪花挂饰
@@ -2607,10 +3392,11 @@
     }
 
     // 树根礼盒
-    const gifts = addGifts(world, [
-      { x: -0.44, z: 0.4, w: 0.33, h: 0.25, d: 0.29, color: 0xe75463, ribbon: 0xffe9b8, rot: -0.25 },
-      { x: 0.5, z: 0.34, w: 0.29, h: 0.21, d: 0.27, color: 0x3e9bd6, ribbon: 0xfff3d6, rot: 0.32 },
-      { x: -0.02, z: 0.6, w: 0.25, h: 0.19, d: 0.23, color: 0xf2b441, ribbon: 0xd9483f, rot: 0.1 }
+    // 树下小物（娜）：珍珠奶茶 + 薯片 + 糖果
+    const gifts = addItems(world, [
+      { x: -0.46, z: 0.42, rot: 0.2, make: function () { return makeBoba(0xd2a06a, 0xff7f6e, 0xfff0dc); } },
+      { x: 0.48, z: 0.36, rot: -0.2, make: function () { return makeSnackBag(0xff7a5c, '#ffb347', '#ff5f6d', '#fff6e6'); } },
+      { x: 0.0, z: 0.62, rot: 0.14, make: function () { return makeCandy(0xff6f86, 0xffe1a8, 1.18); } }
     ]);
     const rings = addGroundRings(world, { colors: [0xffc09a, 0xff8fa8, 0xffe2b0], salt: 0xBA1100 });
     const tp = attachTopper(g, { y: 2.99, color: 0xffd36e, glowColor: 0xffc890, ringColor: 0xffe2b8, scale: 0.155, glowSize: 1.35, crossSize: 1.8 });
@@ -2748,9 +3534,11 @@
     }
 
     // 冰蓝 / 银白礼盒
-    const gifts = addGifts(world, [
-      { x: -0.42, z: 0.42, w: 0.3, h: 0.22, d: 0.27, color: 0x3a7fc4, ribbon: 0xe8f4ff, rot: -0.24 },
-      { x: 0.48, z: 0.36, w: 0.27, h: 0.19, d: 0.25, color: 0xbfd8ee, ribbon: 0x5aa0e0, rot: 0.3 }
+    // 树下小物（昶）：游戏手柄 + 热可可 + 小雪人摆件
+    const gifts = addItems(world, [
+      { x: -0.44, z: 0.4, rot: 0.22, make: function () { return makeGamepad(0x2f5d8c, 0x8fe0ff, 0.94); } },
+      { x: 0.5, z: 0.35, rot: -0.24, make: function () { return makeMug(0xe6f2fa, 0x7a4a2e, { trim: 0x9fd8ff, marshmallow: true }); } },
+      { x: 0.0, z: 0.62, rot: 0.08, make: function () { return makeSnowman(0.92); } }
     ]);
     const rings = addGroundRings(world, { colors: [0xbfe8ff, 0xffffff, 0x9fd0ff], salt: 0x5A0E00 });
     const tp = attachTopper(g, { y: 2.99, color: 0xe8f6ff, glowColor: 0xa8dcff, ringColor: 0xd8f0ff, scale: 0.155, glowSize: 1.45, crossSize: 1.9, emissive: 0x7fc8ff });
@@ -2888,10 +3676,11 @@
       g.add(m);
     }
 
-    const gifts = addGifts(world, [
-      { x: -0.42, z: 0.4, w: 0.33, h: 0.25, d: 0.29, color: 0xc43b32, ribbon: 0xffd36e, rot: -0.22 },
-      { x: 0.48, z: 0.34, w: 0.29, h: 0.21, d: 0.27, color: 0x1e6b43, ribbon: 0xffd36e, rot: 0.3 },
-      { x: -0.02, z: 0.6, w: 0.25, h: 0.19, d: 0.23, color: 0xdda53c, ribbon: 0xfff2cc, rot: 0.08 }
+    // 树下小物（佰）：游戏手柄 + 零食袋 + 汽水罐
+    const gifts = addItems(world, [
+      { x: -0.44, z: 0.4, rot: 0.26, make: function () { return makeGamepad(0xf0e4c8, 0xffc65a, 0.94); } },
+      { x: 0.5, z: 0.36, rot: -0.2, make: function () { return makeSnackBag(0x2f7a4c, '#ffd36e', '#ff9a3c', '#5a2a08'); } },
+      { x: 0.0, z: 0.62, rot: 0.1, s: 1.12, make: function () { return makeCan(0xc93a32, 0xffd36e, 1.12); } }
     ]);
     const rings = addGroundRings(world, { colors: [0xffd36e, 0xfff0b8, 0xff8a5c], salt: 0x601D00 });
     const tp = attachTopper(g, { y: 2.99, color: 0xffd56e, glowColor: 0xffc06e, ringColor: 0xffdca0, scale: 0.17, glowSize: 1.5, crossSize: 2.0 });
@@ -3052,9 +3841,11 @@
     bowB.rotation.y = Math.PI / 2 + 0.9;
     g.add(bowB);
 
-    const gifts = addGifts(world, [
-      { x: -0.42, z: 0.4, w: 0.31, h: 0.23, d: 0.28, color: 0x145c44, ribbon: 0xe8cf9a, rot: -0.22 },
-      { x: 0.48, z: 0.34, w: 0.28, h: 0.2, d: 0.26, color: 0xe9d8b2, ribbon: 0x1f7a5c, rot: 0.3 }
+    // 树下小物（通）：爆米花 + 奶茶 + 奶油小熊
+    const gifts = addItems(world, [
+      { x: -0.46, z: 0.42, rot: 0.18, make: function () { return makePopcorn(); } },
+      { x: 0.5, z: 0.36, rot: -0.22, make: function () { return makeBoba(0xe0c39a, 0xe8c88a, 0xfff6ea); } },
+      { x: 0.0, z: 0.62, rot: 0.06, make: function () { return makeTeddy(0xf0d9b2, 0xe8c88a, 0.92); } }
     ]);
     const rings = addGroundRings(world, { colors: [0xffe6b0, 0xd8f0dc, 0xfff3d8], salt: 0xE1E6A0 });
     const tp = attachTopper(g, { y: 2.99, color: 0xffe6ac, glowColor: 0xffe0a0, ringColor: 0xfff0cc, scale: 0.16, glowSize: 1.4, crossSize: 1.85 });
@@ -3222,10 +4013,11 @@
       g.add(cap);
     }
 
-    const gifts = addGifts(world, [
-      { x: -0.42, z: 0.4, w: 0.31, h: 0.23, d: 0.28, color: 0xff9ec0, ribbon: 0xfff2d8, rot: -0.22 },
-      { x: 0.48, z: 0.34, w: 0.28, h: 0.2, d: 0.26, color: 0xc9b6ff, ribbon: 0xfff0d8, rot: 0.3 },
-      { x: -0.02, z: 0.6, w: 0.25, h: 0.18, d: 0.23, color: 0xffe1a8, ribbon: 0xff8fb5, rot: 0.08 }
+    // 树下小物（冉）：草莓奶油蛋糕 + 粉嫩小熊 + 糖果
+    const gifts = addItems(world, [
+      { x: -0.5, z: 0.5, rot: 0.2, s: 1.62, make: function () { return makeCake(); } },
+      { x: 0.48, z: 0.36, rot: -0.2, make: function () { return makeTeddy(0xffb6cf, 0xf07aa8, 0.94); } },
+      { x: 0.0, z: 0.62, rot: 0.16, make: function () { return makeCandy(0xff9ec0, 0xc9b6ff, 1.15); } }
     ]);
     const rings = addGroundRings(world, { colors: [0xffb8d0, 0xffe0ec, 0xc9b6ff], salt: 0xC0FE76 });
     const tp = attachHeartTopper(g, { y: 2.98, color: 0xff8ab4, glowColor: 0xff9cc8, ringColor: 0xffd6e6, crossColor: 0xffe8f2, scale: 0.175, glowSize: 1.4, crossSize: 1.7 });
@@ -3426,10 +4218,11 @@
       g.add(m);
     }
 
-    const gifts = addGifts(world, [
-      { x: -0.42, z: 0.4, w: 0.33, h: 0.25, d: 0.29, color: 0xc43b32, ribbon: 0xffd36e, rot: -0.22 },
-      { x: 0.48, z: 0.34, w: 0.29, h: 0.22, d: 0.27, color: 0x1e6b43, ribbon: 0xffd36e, rot: 0.32 },
-      { x: -0.02, z: 0.6, w: 0.25, h: 0.2, d: 0.23, color: 0xdda53c, ribbon: 0xfff2cc, rot: 0.08 }
+    // 树下小物（辞）：糖葫芦 + 橘子 + 糖果
+    const gifts = addItems(world, [
+      { x: -0.45, z: 0.42, rot: 0.18, s: 1.14, make: function () { return makeTanghulu(); } },
+      { x: 0.5, z: 0.38, rot: -0.24, s: 1.22, make: function () { return makeMandarins(); } },
+      { x: 0.0, z: 0.62, rot: 0.12, make: function () { return makeCandy(0xffd36e, 0xe8403a, 1.16); } }
     ]);
     const groundRings = addGroundRings(world, { colors: [0xffd36e, 0xff7a5c, 0xffe6a8], salt: 0x1A57E8 });
     const tp = attachTopper(g, { y: 2.99, color: 0xffd56e, glowColor: 0xffc06e, ringColor: 0xffdca0, scale: 0.16, glowSize: 1.4, crossSize: 1.85 });
@@ -3629,10 +4422,11 @@
     }
 
     // 礼盒
-    const gifts = addGifts(world, [
-      { x: -0.42, z: 0.4, w: 0.32, h: 0.24, d: 0.28, color: 0x1e6b43, ribbon: 0xffd36e, rot: -0.22 },
-      { x: 0.48, z: 0.34, w: 0.28, h: 0.2, d: 0.26, color: 0xc43b32, ribbon: 0xffe9b8, rot: 0.3 },
-      { x: -0.02, z: 0.6, w: 0.25, h: 0.18, d: 0.23, color: 0xe6c46a, ribbon: 0x1e6b43, rot: 0.08 }
+    // 树下小物（生）：笔记本电脑 + 热咖啡 + 两本书
+    const gifts = addItems(world, [
+      { x: -0.47, z: 0.42, rot: 0.24, make: function () { return makeLaptop(0.98); } },
+      { x: 0.5, z: 0.36, rot: -0.22, make: function () { return makeMug(0xf3ead6, 0x5c3a22, { trim: 0xffd36e }); } },
+      { x: 0.0, z: 0.62, rot: 0.08, s: 1.32, make: function () { return makeBooks(); } }
     ]);
     const rings = addGroundRings(world, { colors: [0x8fe0b4, 0xffe0a8, 0xd8fff0], salt: 0x11F7AB });
     const tp = attachTopper(g, { y: 2.99, color: 0xffd76e, glowColor: 0xffd590, ringColor: 0xffe6b8, scale: 0.16, glowSize: 1.42, crossSize: 1.9 });
@@ -3946,13 +4740,13 @@
         const pk = env.pulse ? Math.exp(-env.pulse.age * 4.4) : 0;
         topper.star.scale.set(0.115 * Math.max(0.0001, on * (1 + 0.15 * flare + 0.2 * pk)), 0.26 * Math.max(0.0001, on * (1 + 0.15 * flare + 0.2 * pk)), 0.115 * Math.max(0.0001, on * (1 + 0.15 * flare + 0.2 * pk)));
         topper.star.rotation.y = env.clock * 0.5;
-        topper.glow.material.opacity = Math.min(1, on * (0.5 + 0.4 * flare) + pk * 0.4);
-        topper.glow.scale.setScalar(1.4 * Math.max(0.001, on * (0.85 + 0.45 * flare + 0.25 * pk)));
-        topper.cross.material.opacity = Math.min(1, on * (0.5 + 0.45 * flare) + pk * 0.3);
-        topper.cross.scale.setScalar(1.8 * Math.max(0.001, on * (0.8 + 0.55 * flare)));
+        topper.glow.material.opacity = Math.min(1, on * (0.34 + 0.24 * flare) + pk * 0.26);
+        topper.glow.scale.setScalar(1.4 * Math.max(0.001, on * (0.8 + 0.36 * flare + 0.2 * pk)));
+        topper.cross.material.opacity = Math.min(1, on * (0.4 + 0.3 * flare) + pk * 0.22);
+        topper.cross.scale.setScalar(1.8 * Math.max(0.001, on * (0.76 + 0.44 * flare)));
         if (ft > 0 && ft < 1.6) {
           const q = ft / 1.6;
-          topper.ring.material.opacity = Math.pow(1 - q, 2) * 0.78;
+          topper.ring.material.opacity = Math.pow(1 - q, 2) * 0.58;
           const sc = 0.5 + easeOutCubic(q) * 4.4;
           topper.ring.scale.set(sc, sc, 1);
         } else topper.ring.material.opacity = 0;
@@ -4358,15 +5152,15 @@
         // 顶星
         topMesh.scale.set(0.11 * on * (1 + 0.2 * flare), 0.27 * on * (1 + 0.2 * flare), 0.11 * on * (1 + 0.2 * flare));
         topMesh.rotation.y = clock * 0.6;
-        topGlow.material.opacity = Math.min(1, on * (0.5 + 0.4 * flare) + pk * 0.4);
-        topGlow.scale.setScalar(1.45 * Math.max(0.001, on * (0.85 + 0.45 * flare + 0.25 * pk)));
-        topCross.material.opacity = Math.min(1, on * (0.55 + 0.45 * flare) + pk * 0.3);
-        topCross.scale.setScalar(1.9 * Math.max(0.001, on * (0.8 + 0.5 * flare)));
+        topGlow.material.opacity = Math.min(1, on * (0.34 + 0.24 * flare) + pk * 0.26);
+        topGlow.scale.setScalar(1.45 * Math.max(0.001, on * (0.8 + 0.36 * flare + 0.2 * pk)));
+        topCross.material.opacity = Math.min(1, on * (0.42 + 0.3 * flare) + pk * 0.22);
+        topCross.scale.setScalar(1.9 * Math.max(0.001, on * (0.76 + 0.4 * flare)));
         dia.rotation.y = clock * 0.9;
         dia.visible = on > 0.1;
         if (ft > 0 && ft < 1.6) {
           const q = ft / 1.6;
-          topRing.material.opacity = Math.pow(1 - q, 2) * 0.8;
+          topRing.material.opacity = Math.pow(1 - q, 2) * 0.58;
           const sc = 0.5 + easeOutCubic(q) * 4.4;
           topRing.scale.set(sc, sc, 1);
         } else topRing.material.opacity = 0;
